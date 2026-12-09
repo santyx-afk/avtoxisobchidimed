@@ -6,7 +6,8 @@ import { formatSom, formatSigned, shortTime, minutesToHm, minutesToHours } from 
 import {
   parseTimeShift, timePairFor, scheduleOf, isProblemDay, countProblemDays, nextProblemDate,
 } from '../lib/dayEdit'
-import { CALC_TYPE_LABEL, DAY_ISSUE_LABEL } from '../lib/constants'
+import { CALC_TYPE_LABEL, DAY_ISSUE_LABEL, EXCUSE_LABEL } from '../lib/constants'
+import AdjustmentsPanel from './AdjustmentsPanel'
 import { printPayslip } from '../lib/payslip'
 
 const hm = (min) => `${String(Math.floor((min % 1440) / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
@@ -19,7 +20,7 @@ export const formatSessions = (sessions) => (sessions || []).map((x) => `${hm(x.
  * (sana qatordan; chiqish kirishdan oldin bo'lsa — ertasi kun), tez tugmalar, bir nechta kunni birdan.
  * fixes: [{ date, sessions, note } | { date, remove: true }]
  */
-export default function SalaryDetail({ open, onClose, employee, summary, days = [], month, editable = false, onSaveDays, startEditDate = null }) {
+export default function SalaryDetail({ open, onClose, employee, summary, days = [], month, editable = false, onSaveDays, startEditDate = null, onAdjusted, actor = null }) {
   const [editing, setEditing] = useState(null) // { dates: [..], in: 'HH:MM', out: 'HH:MM', note, isNew, manual }
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -33,7 +34,7 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
     const d = dates.length === 1 ? days.find((x) => x.date === dates[0]) : null
     setError('')
     setEditing({
-      dates, isNew, note: '',
+      dates, isNew, note: '', excuse: d?.excuse || '',
       manual: !!d && (d.issues || []).some((i) => i.type === 'manual'),
       ...(d ? timePairFor(d) : { in: '', out: '' }),
     })
@@ -59,7 +60,7 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
 
   const startNew = () => {
     setError('')
-    setEditing({ dates: [], isNew: true, newDate: '', in: sched.start, out: sched.end, note: '', manual: false })
+    setEditing({ dates: [], isNew: true, newDate: '', in: sched.start, out: sched.end, note: '', excuse: '', manual: false })
   }
   const toggleSel = (date) => setSelected((prev) => {
     const next = new Set(prev)
@@ -67,7 +68,8 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
     else next.add(date)
     return next
   })
-  const quick = (patch) => setEditing((e) => ({ ...e, ...patch }))
+  // vaqt o'zgarsa — sababli kun belgisi olinadi
+  const quick = (patch) => setEditing((e) => ({ ...e, ...('in' in patch || 'out' in patch ? { excuse: '' } : {}), ...patch }))
 
   async function save({ remove = false } = {}) {
     try {
@@ -76,6 +78,7 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
       const fixes = dates.map((date) => {
         if (!date.startsWith(`${month}-`)) throw new Error(`Sana ${month} oyi ichida bo'lishi kerak`)
         if (remove) return { date, remove: true }
+        if (editing.excuse) return { date, sessions: [], excuse: editing.excuse, note: editing.note }
         const parsed = parseTimeShift({ date, in: editing.in, out: editing.out })
         return { date, sessions: parsed.sessions, note: editing.note }
       })
@@ -107,8 +110,10 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
     ['Kelgan kunlar', formatSom(summary.calculated_salary), 'slate'],
     summary.overtime_pay > 0 && ['Overtime', '+' + formatSom(summary.overtime_pay), 'green'],
     summary.weekend_pay > 0 && ['Dam olish', '+' + formatSom(summary.weekend_pay), 'green'],
+    summary.bonus_total > 0 && ['Bonus', '+' + formatSom(summary.bonus_total), 'green'],
     summary.penalties > 0 && ['Jarima', '−' + formatSom(summary.penalties), 'red'],
     summary.advance_deduction > 0 && ['Avans', '−' + formatSom(summary.advance_deduction), 'red'],
+    summary.deduction_total > 0 && ['Ushlanma', '−' + formatSom(summary.deduction_total), 'red'],
   ].filter(Boolean)
 
   const noteLines = (summary.notes || '').split('\n').filter(Boolean)
@@ -126,6 +131,7 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
       render: (d) => (
         <div>
           <span className="tabular">{formatSessions(d.sessions) || '—'}</span>
+          {d.excuse && <span className="badge-green ml-1">{EXCUSE_LABEL[d.excuse] || d.excuse}</span>}
           {(d.issues || []).map((i, k) => (
             <span key={k} className="badge-amber ml-1">{DAY_ISSUE_LABEL[i.type] || i.type}{i.at != null ? ` ${hm(i.at)}${(i.type === 'only_none' || i.type === 'short') && i.last != null ? `–${hm(i.last)}` : ''}` : ''}</span>
           ))}
@@ -134,6 +140,7 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
     }] : []),
     { key: 'worked_minutes', header: 'Ishlagan', align: 'right', render: (d) => <span className="tabular">{d.worked_minutes ? minutesToHm(d.worked_minutes) : '—'}</span> },
     { key: 'late_minutes', header: 'Kech', align: 'right', render: (d) => (d.late_minutes > 0 ? <span className="tabular text-red-500">{d.late_minutes}d</span> : <span className="text-slate-300">—</span>) },
+    { key: 'early_leave_minutes', header: 'Erta', align: 'right', render: (d) => (d.early_leave_minutes > 0 ? <span className="tabular text-amber-600" title="Jadvaldan erta ketgan">{d.early_leave_minutes}d</span> : <span className="text-slate-300">—</span>) },
     { key: 'overtime_minutes', header: 'Overtime', align: 'right', render: (d) => (d.overtime_minutes > 0 ? <span className="tabular text-emerald-500">{minutesToHm(d.overtime_minutes)}</span> : <span className="text-slate-300">—</span>) },
   ]
 
@@ -193,6 +200,9 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
           <Metric label="Jami soat" value={`${minutesToHours(summary.total_hours * 60)} s`} />
           <Metric label="Overtime" value={`${summary.overtime_hours} s`} />
           <Metric label="Kech qolish" value={`${summary.late_count} kun / ${summary.total_late_minutes} daq`} />
+          {summary.early_leave_minutes > 0 && <Metric label="Erta ketish" value={`${summary.early_leave_count} kun / ${summary.early_leave_minutes} daq`} />}
+          {summary.excused_days > 0 && <Metric label="Sababli kun" value={`${summary.excused_days} (pullik ${summary.excused_paid_days})`} />}
+          {summary.missed_scheduled > 0 && <Metric label="Grafikda, kelmagan" value={`${summary.missed_scheduled} smena`} />}
         </div>
 
         {/* Farq sabablari */}
@@ -214,6 +224,8 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
             <span key={i} className={`badge-${tone}`}>{label}: {value}</span>
           ))}
         </div>
+
+        {onAdjusted && <AdjustmentsPanel month={month} employee={employee} actor={actor} onChanged={onAdjusted} />}
 
         {/* Kunni qo'lda tuzatish */}
         {editing && (
@@ -241,6 +253,13 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
               <button type="button" className="btn-secondary btn-sm" onClick={() => quick({ out: sched.end })}>Chiqish = jadval tugashi</button>
               <button type="button" className="btn-secondary btn-sm" onClick={() => quick({ in: sched.start, out: sched.end })}>To'liq kun (jadval bo'yicha)</button>
               <button type="button" className="btn-secondary btn-sm" onClick={() => quick({ in: '', out: '' })}>Kelmagan</button>
+              {Object.entries(EXCUSE_LABEL).map(([k, label]) => (
+                <button key={k} type="button" title="Sababli kun — «kelmagan» hisoblanmaydi (pullik/pulsiz — Sozlamalarda)"
+                  className={editing.excuse === k ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                  onClick={() => setEditing((e) => ({ ...e, excuse: e.excuse === k ? '' : k, in: '', out: '' }))}>
+                  {label}
+                </button>
+              ))}
             </div>
             <div className="flex flex-wrap items-end gap-3">
               {editing.isNew && (

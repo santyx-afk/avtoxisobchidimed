@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { PageHeader, PageLoader, Field, ConfirmDialog } from '../components/ui'
 import { WEEKDAY_NAMES_UZ, formatDate, formatDateTime } from '../lib/format'
-import { DEFAULT_SETTINGS } from '../lib/constants'
+import { DEFAULT_SETTINGS, EXCUSE_LABEL, DEFAULT_EXCUSED_PAID } from '../lib/constants'
 import { IS_DEMO } from '../lib/db'
 import { SUPABASE_URL, IS_DESKTOP, IS_LAN } from '../lib/config'
 import DesktopSettings from '../components/DesktopSettings'
@@ -65,6 +65,8 @@ export default function Settings() {
       overtime_multiplier: Number(form.overtime_multiplier) || 1,
       weekend_multiplier: Number(form.weekend_multiplier) || 1,
       min_shift_minutes: Math.max(0, Number(form.min_shift_minutes ?? 60) || 0),
+      early_leave_penalty_per_min: Math.max(0, Number(form.early_leave_penalty_per_min) || 0),
+      excused_paid: { ...DEFAULT_EXCUSED_PAID, ...(form.excused_paid || {}) },
       weekend_days: form.weekend_days,
       holidays: form.holidays || [],
       })
@@ -120,6 +122,22 @@ export default function Settings() {
             <Field label="Minimal smena (daqiqa)" hint="shundan qisqa smena kun hisoblanmaydi (0 — o'chiq)">
               <input type="number" min="0" className="input tabular" value={form.min_shift_minutes ?? 60} onChange={(e) => set('min_shift_minutes', e.target.value)} />
             </Field>
+            <Field label="Erta ketish jarimasi (so'm / daqiqa)" hint="jadvaldan oldin ketgan har daqiqa (0 — faqat ko'rsatiladi)">
+              <input type="number" min="0" className="input tabular" value={form.early_leave_penalty_per_min ?? 0} onChange={(e) => set('early_leave_penalty_per_min', e.target.value)} />
+            </Field>
+          </div>
+          <div className="mt-4">
+            <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">Sababli kunlar — pullik (belgilansa, ishlagan kun kabi to'lanadi)</p>
+            <div className="flex flex-wrap gap-4">
+              {Object.entries(EXCUSE_LABEL).map(([k, label]) => (
+                <label key={k} className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+                  <input type="checkbox" checked={!!({ ...DEFAULT_EXCUSED_PAID, ...(form.excused_paid || {}) })[k]}
+                    onChange={(e) => set('excused_paid', { ...DEFAULT_EXCUSED_PAID, ...(form.excused_paid || {}), [k]: e.target.checked })} />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">Kunni sababli qilish: Oylik hisoblash → xodim → kunni tuzatish → «Ta'til» / «Kasallik» / «Ruxsat».</p>
           </div>
         </div>
 

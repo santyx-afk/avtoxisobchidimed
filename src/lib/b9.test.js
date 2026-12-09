@@ -111,14 +111,16 @@ describe('1C uchun eksport (29)', () => {
     const results = [
       { employee: { id: 'e2', name: 'Bek', ivms_person_id: 1002, position: 'Hamshira' }, summary: { work_days: 20, expected_work_days: 22, total_hours: 160.456, base_salary: 3000000, calculated_salary: 2727273, overtime_pay: 100000, weekend_pay: 0, penalties: 5000, advance_deduction: 500000, net_salary: 2322273 } },
       { employee: { id: 'e1', name: 'Ali' }, summary: { calculated_salary: 1000000, net_salary: 1000000 } },
+      { employee: { id: 'e3', name: 'Vali' }, summary: { calculated_salary: 1000000, bonus_total: 200000, deduction_total: 50000, net_salary: 1150000 } },
     ]
     const advances = [{ employee_id: 'e2', month: '2026-11', date: '2026-11-15', amount: 500000, onec_doc_id: 'u1' }, { employee_id: 'e2', month: '2026-10', amount: 9 }]
     const out = buildOnecExport({ month: '2026-11', results, advances, locked: true, now: new Date('2026-12-01T10:00:00Z') })
     expect(out).toMatchObject({ format: 'dimed-salary/1c-salary', version: 1, month: '2026-11', closed: true, currency: 'UZS', generated_at: '2026-12-01T10:00:00.000Z' })
-    expect(out.employees.map((e) => e.name)).toEqual(['Ali', 'Bek'])
+    expect(out.employees.map((e) => e.name)).toEqual(['Ali', 'Bek', 'Vali'])
+    expect(out.employees[2]).toMatchObject({ bonus: 200000, accrued: 1200000, other_deductions: 50000, deductions: 50000, net: 1150000 })
     expect(out.employees[1]).toMatchObject({ ivms_id: '1002', position: 'Hamshira', hours: 160.46, accrued: 2827273, penalties: 5000, advance: 500000, deductions: 505000, net: 2322273 })
     expect(out.employees[1].advances).toEqual([{ date: '2026-11-15', amount: 500000, onec_doc_id: 'u1', reason: '' }])
     for (const e of out.employees) expect(e.accrued - e.deductions).toBe(e.net)
-    expect(out.totals).toEqual({ employees: 2, accrued: 3827273, penalties: 5000, advance: 500000, deductions: 505000, net: 3322273 })
+    expect(out.totals).toEqual({ employees: 3, accrued: 5027273, bonus: 200000, penalties: 5000, advance: 500000, other_deductions: 50000, deductions: 555000, net: 4472273 })
   })
 })

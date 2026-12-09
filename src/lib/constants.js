@@ -7,6 +7,8 @@ export const DEFAULT_SETTINGS = {
   weekend_multiplier: 2, // dam olish kuni koeffitsienti
   weekend_days: [0], // 0=Yakshanba, 6=Shanba (bir nechta bo'lishi mumkin)
   min_shift_minutes: 60, // shundan qisqa smena (juftlik) kun hisoblanmaydi (daqiqa; 0 — o'chirilgan)
+  early_leave_penalty_per_min: 0, // jadvaldan erta ketgan har daqiqa uchun jarima (so'm; 0 — faqat ko'rsatiladi)
+  excused_paid: { vacation: true, sick: true, leave: false }, // sababli kunlar pullikmi (32)
   holidays: [], // bayram kunlari ['YYYY-MM-DD', ...] — jarima qilinmaydi, haq to'lanadi
   rate_groups: [], // guruh stavkalari (tungi/kunduzgi hamshira, farrosh...): [{id,name,type,amount,employee_ids}]
   locked_months: [], // qulflangan (yopilgan) oylar ['YYYY-MM', ...] — o'zgartirib bo'lmaydi
@@ -66,6 +68,10 @@ export const DAY_ISSUE = {
   SHORT: 'short', // minimal smenadan (min_shift_minutes) qisqa juftlik — kun hisoblanmaydi
   MANUAL: 'manual', // kun qo'lda tuzatilgan
 }
+
+// Sababli kunlar (32): ta'til, kasallik, ruxsat — «kelmagan» hisoblanmaydi
+export const EXCUSE_LABEL = { vacation: "Ta'til", sick: 'Kasallik', leave: 'Ruxsat' }
+export const DEFAULT_EXCUSED_PAID = { vacation: true, sick: true, leave: false }
 
 export const DAY_ISSUE_LABEL = {
   unclosed_in: 'Ketaman bosilmagan',

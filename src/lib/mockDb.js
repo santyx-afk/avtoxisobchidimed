@@ -19,6 +19,7 @@ function emptyState() {
     day_overrides: {}, // { 'YYYY-MM': [{ employee_id, date, sessions, note, orig, by, at }] } — qo'lda tuzatishlar
     audit_log: [], // [{ at, by, action, ... }] — kim, qachon, nimani o'zgartirdi
     fix_requests: [], // xodimlarning tuzatish so'rovlari (LAN): { id, employee_id, month, date, in, out, note, status, ... }
+    month_data: {}, // { 'schedule:YYYY-MM': {...}, 'adjustments:YYYY-MM': [...] } — oy bo'yicha qo'shimcha ma'lumot
     settings: { ...DEFAULT_SETTINGS },
     seeded: false,
   }
@@ -333,6 +334,18 @@ export async function getDayOverrides(month) {
 export async function setDayOverrides(month, list) {
   const s = load()
   s.day_overrides = { ...(s.day_overrides || {}), [month]: list }
+  save(s)
+}
+
+// ---------- Oy bo'yicha qo'shimcha ma'lumot (smena grafigi, bonus/ushlanma) ----------
+export async function getMonthData(kind, month) {
+  const v = load().month_data?.[`${kind}:${month}`]
+  return v === undefined ? null : v
+}
+
+export async function setMonthData(kind, month, value) {
+  const s = load()
+  s.month_data = { ...(s.month_data || {}), [`${kind}:${month}`]: value }
   save(s)
 }
 

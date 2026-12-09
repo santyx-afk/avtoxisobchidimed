@@ -31,6 +31,25 @@ Bot: @BotFather → /newbot → token; rahbar botga /start yozadi → «Chat ID 
 - **Eksport:** Oylik tarixi → «1C (JSON)» / «1C (Excel)» — net oylik, avans, ushlanmalar (yopilgan oy uchun).
 - 1C tomonida nima qilish kerak — [1C-TODO.md](../1C-TODO.md).
 
+## Grafik, sababli kunlar, bonus, erta ketish
+- **Smena grafigi** (menyu): tungi hamshira/farroshlar (`two_shifts`, `duty_24h`) uchun oy bo'yicha navbatchilik kunlari.
+  Grafik kiritilsa kutilgan smena soni `duty_days` emas, grafikdan olinadi; grafikda bor, lekin kelmagan kun qizil.
+- **Sababli kun** (Ta'til / Kasallik / Ruxsat): Oylik hisoblash → xodim → kun → tez tugmalar. «Kelmagan» hisoblanmaydi;
+  pullik/pulsizligi Sozlamalarda. Qayta olishda saqlanadi (`day_overrides`).
+- **Bonus / ushlanma**: xodim oynasi → «Bonus va ushlanmalar» (summa + sabab) → net oylikka qo'shiladi/ayriladi.
+- **Erta ketish**: jadval tugashidan oldin ketgan daqiqalar (kunlik jadval, hisobot, reyting). Jarimasi Sozlamalarda (standart 0).
+
+## Yangilanish
+Sozlamalar → «Yangilanish»: dastur GitHub Releases'dan yangi versiyani o'zi tekshiradi (ishga tushganda va har 6 soatda),
+sarlavhada «Yangi versiya» belgisi chiqadi. «Yuklab olish» (hajm va sha512 tekshiriladi) → «Yangilash»: avval
+`backups\yangilanish-<versiya>-<vaqt>\` ga baza nusxasi (sozlangan bo'lsa — fleshkaga ham), keyin jim o'rnatish va qayta ochilish.
+
+**Yangi versiya chiqarish (dasturchi):** `package.json` dagi `version` ni oshiring (masalan `1.1.1`), commit qiling va
+`v1.1.1` tegini push qiling — GitHub Actions exe, `latest.yml` va `.blockmap` ni Release'ga qo'yadi.
+
+## Terminal
+Xato tugma bosilishini kamaytirish uchun terminal sozlamasi — [docs/terminal.md](../docs/terminal.md).
+
 ## Lokal tarmoq (brauzer orqali)
 Sozlamalar → «Lokal tarmoq…» → Yoqish (port 8787). Tarmoqdagi kompyuter/telefonda `http://<shu kompyuter IP>:8787`.
 Kirish faqat parol bilan: **boshqaruvchi** (to'liq ilova) yoki **xodim** (faqat o'z davomati va tuzatish so'rovi).

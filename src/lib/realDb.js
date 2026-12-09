@@ -227,6 +227,16 @@ export async function setDayOverrides(month, list) {
   await setKey(`overrides:${month}`, { list })
 }
 
+// Oy bo'yicha qo'shimcha ma'lumot (smena grafigi, bonus/ushlanma): settings `<kind>:YYYY-MM`
+export async function getMonthData(kind, month) {
+  const v = await getKey(`${kind}:${month}`)
+  return v && 'value' in v ? v.value : null
+}
+
+export async function setMonthData(kind, month, value) {
+  await setKey(`${kind}:${month}`, { value })
+}
+
 export async function appendAudit(entries) {
   if (!entries?.length) return
   const v = await getKey('audit_log')

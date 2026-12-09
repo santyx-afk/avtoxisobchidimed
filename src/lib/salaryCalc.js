@@ -7,7 +7,7 @@ import {
   timeToMinutes, weekdayOfDate, daysInMonth, formatSom, formatDateShort, minutesToHours,
   minutesToClock, addDays, WEEKDAY_SHORT_UZ,
 } from './format'
-import { PUNCH_STATE, DAY_ISSUE } from './constants'
+import { PUNCH_STATE, DAY_ISSUE, EXCUSE_LABEL, DEFAULT_EXCUSED_PAID } from './constants'
 
 const round = (n) => Math.round(Number(n) || 0)
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100
@@ -285,8 +285,10 @@ function applyDayOverrides(shifts, overrides) {
   const added = [...byDate.values()].map((o) => ({
     date: o.date,
     dayOfWeek: WEEKDAY_SHORT_UZ[weekdayOfDate(o.date)],
-    sessions: Array.isArray(o.sessions) ? o.sessions : [],
+    // sababli kun (ta'til / kasallik / ruxsat, 32-band): juftliksiz, «kelmagan» emas
+    sessions: !o.excuse && Array.isArray(o.sessions) ? o.sessions : [],
     issues: [{ type: DAY_ISSUE.MANUAL, at: null, ...(o.note ? { note: o.note } : {}) }],
+    ...(o.excuse ? { excuse: o.excuse } : {}),
   }))
   return finalizeShifts([...kept, ...added])
 }
@@ -316,10 +318,13 @@ function listPoints(items, max = 8) {
  * Bitta ishchi uchun oylikni hisoblaydi.
  * @returns {{ summary: object, days: Array }}
  */
-export function calcEmployeeSalary({ employee, records = [], settings, advances = [], month, dayOverrides = null }) {
+export function calcEmployeeSalary({ employee, records = [], settings, advances = [], month, dayOverrides = null, adjustments = [], schedule = null }) {
   // Har bir ishchi uchun: work_days va override sozlamalar bo'lsa ular,
   // aks holda global sozlamalar ishlatiladi.
-  // dayOverrides — qo'lda tuzatilgan kunlar [{date, sessions}] (xom/juftlik rejimi): shu kun smenasini almashtiradi
+  // dayOverrides — qo'lda tuzatilgan kunlar [{date, sessions, excuse?}] (xom/juftlik rejimi): shu kun smenasini almashtiradi;
+  //   excuse ('vacation'|'sick'|'leave') — sababli kun (32): «kelmagan» emas, pullik/pulsiz — settings.excused_paid
+  // adjustments — oy uchun qo'lda bonus/ushlanma [{kind:'bonus'|'deduction', amount, reason}] (33)
+  // schedule — smena grafigi (31): navbatchilik kunlari ['YYYY-MM-DD'] — smenali xodimda kutilgan smena shundan
   const kind = recordKind(records)
   // Sutkalik smena (24 soat): faqat xom punchlar/juftliklar rejimida; dam olish kuni, overtime va kelmagan kun jarimasi yo'q
   const duty = !!employee.duty_24h && kind !== 'legacy'
@@ -329,6 +334,8 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   const weekendDays = employeeRestDays(employee, settings)
   const grace = numOr(employee.grace_period_min, settings.grace_period_min)
   const penaltyPerMin = numOr(employee.late_penalty_per_min, settings.late_penalty_per_min)
+  const earlyPenaltyPerMin = numOr(settings.early_leave_penalty_per_min, 0) // erta ketish jarimasi (35), standart 0
+  const excusedPaid = { ...DEFAULT_EXCUSED_PAID, ...(settings.excused_paid || {}) }
   const otMult = numOr(employee.overtime_multiplier, settings.overtime_multiplier) || 1
   const weMult = numOr(employee.weekend_multiplier, settings.weekend_multiplier) || 1
 
@@ -362,6 +369,15 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   const totalDays = daysInMonth(month)
   let workingDaysPresent = 0
   const absentDates = []
+  // sababli kunlar (32): kelmagan emas; pullik bo'lsa ishlagan kun kabi to'lanadi
+  const excusedDates = shifts.filter((s) => s.excuse && s.inMin == null && !isRestDay(s.date))
+  const excusedSet = new Set(excusedDates.map((s) => s.date))
+  const paidExcused = excusedDates.filter((s) => excusedPaid[s.excuse]).length
+  // smena grafigi (31): faqat smenali xodimlarda; grafikda bor, lekin kelmagan (sababsiz) kunlar
+  const scheduleDates = shiftBased && Array.isArray(schedule) && schedule.length
+    ? [...new Set(schedule.filter((d) => String(d).startsWith(`${month}-`)))].sort() : null
+  const missedScheduled = scheduleDates
+    ? scheduleDates.filter((d) => shiftByDate.get(d)?.inMin == null && !excusedSet.has(d)) : []
   if (shiftBased) {
     workingDaysPresent = shifts.filter((s) => s.inMin != null).length
   } else {
@@ -369,11 +385,13 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
       const dateStr = `${month}-${String(d).padStart(2, '0')}`
       if (isRestDay(dateStr)) continue // dam olish yoki bayram — kutilgan ish kuni emas
       if (shiftByDate.get(dateStr)?.inMin != null) workingDaysPresent++
-      else absentDates.push(dateStr)
+      else if (!excusedSet.has(dateStr)) absentDates.push(dateStr)
     }
   }
-  // sutkalik: kutilgan sutkalar soni ishchi sozlamasidan (kelmagan kun jarimasi yo'q)
-  const expected = shiftBased ? (Number(employee.duty_days) || 10) : workingDaysPresent + absentDates.length
+  // smenali: kutilgan smenalar — grafikdan (bo'lsa), aks holda ishchi sozlamasidan (kelmagan kun jarimasi yo'q)
+  const expected = shiftBased
+    ? (scheduleDates ? scheduleDates.length : (Number(employee.duty_days) || 10))
+    : workingDaysPresent + absentDates.length + excusedSet.size
 
   // --- Kunlik hisob (attendance + soatlar) ---
   const days = []
@@ -382,6 +400,8 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   let weekendMinutes = 0
   let totalLate = 0
   let lateCount = 0
+  let totalEarly = 0
+  let earlyCount = 0
   const weekendWorkedDates = []
   const incompleteDays = []
   let presentDaysTotal = 0
@@ -392,6 +412,7 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
     let worked = 0
     let late = 0
     let ot = 0
+    let early = 0 // jadval tugashidan oldin ketish (35) — faqat jadvalli xodim, ish kuni, chiqishi bor kun
 
     if (s.sessions) {
       // Juftliklar: ishlangan vaqt = juftliklar yig'indisi (tanaffus allaqachon ayirilgan)
@@ -401,6 +422,7 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
         if (!isWeekend) {
           late = free ? 0 : Math.max(0, inMin - workStart - grace)
           ot = shiftBased ? 0 : Math.min(Math.max(0, outMin - workEndAdj), Math.max(0, worked - scheduledMinutes))
+          early = shiftBased ? 0 : Math.max(0, workEndAdj - outMin - grace)
         }
       }
     } else if (inMin != null) {
@@ -412,6 +434,7 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
           // Overtime — faqat jadvaldagi soatlar to'liq ishlangandan keyin:
           // kech kelib kech ketish overtime emas
           ot = Math.min(Math.max(0, outMin - workEndAdj), Math.max(0, worked - scheduledMinutes))
+          early = Math.max(0, workEndAdj - outMin - grace)
         }
       } else {
         // faqat bitta punch — to'liq ish kuni deb hisoblaymiz (izohda "tekshiring" deyiladi)
@@ -437,6 +460,10 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
       totalLate += late
       lateCount++
     }
+    if (early > 0) {
+      totalEarly += early
+      earlyCount++
+    }
 
     // dam olish kunida faqat «Нет» bo'lishi izoh emas
     const issues = s.sessions ? s.issues.filter((i) => !(isWeekend && i.type === DAY_ISSUE.ONLY_NONE)) : null
@@ -450,6 +477,8 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
       worked_minutes: round(worked),
       late_minutes: round(late),
       overtime_minutes: round(ot),
+      early_leave_minutes: round(early),
+      ...(s.excuse ? { excuse: s.excuse } : {}),
       ...(s.sessions ? { sessions: s.sessions, issues } : {}),
     })
   }
@@ -460,11 +489,17 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   const totalHours = round2((regularMinutes + overtimeMinutes + weekendMinutes) / 60)
 
   // Sutkalik / ikki xil smena: kutilgandan ortiq smena to'lanmaydi (belgilangan oylikdan oshmaydi)
-  const paidShifts = shiftBased ? Math.min(workingDaysPresent, expected) : workingDaysPresent
-  const extraShifts = workingDaysPresent - paidShifts
+  // pullik sababli kunlar ishlagan kun kabi to'lanadi (smenalida — kutilgandan oshmaydi)
+  const paidShifts = shiftBased ? Math.min(workingDaysPresent + paidExcused, expected) : workingDaysPresent + paidExcused
+  const extraShifts = Math.max(0, workingDaysPresent + paidExcused - paidShifts)
 
   const advanceTotal = advances.reduce((s, a) => s + (Number(a.amount) || 0), 0)
-  const penalties = round(totalLate * penaltyPerMin)
+  const latePenalty = round(totalLate * penaltyPerMin)
+  const earlyPenalty = round(totalEarly * earlyPenaltyPerMin)
+  const penalties = latePenalty + earlyPenalty
+  const adjAmount = (a) => Math.max(0, Number(a.amount) || 0)
+  const bonusTotal = round(adjustments.filter((a) => a.kind === 'bonus').reduce((t, a) => t + adjAmount(a), 0))
+  const deductionTotal = round(adjustments.filter((a) => a.kind === 'deduction').reduce((t, a) => t + adjAmount(a), 0))
 
   let baseSalary = 0
   let calculatedSalary = 0
@@ -474,7 +509,8 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
 
   if (employee.calc_type === 'hourly') {
     const rate = Number(employee.hourly_rate) || 0
-    const regularPay = round((regularMinutes / 60) * rate)
+    // pullik sababli kun — jadval soatlari bo'yicha
+    const regularPay = round((regularMinutes / 60 + paidExcused * scheduledHours) * rate)
     overtimePay = round((overtimeMinutes / 60) * rate * otMult)
     weekendPay = round((weekendMinutes / 60) * rate * weMult)
     baseSalary = regularPay
@@ -498,7 +534,7 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
     weekendPay = round((weekendMinutes / 60) * hourlyEquiv * weMult)
   }
 
-  const netSalary = round(calculatedSalary + overtimePay + weekendPay - penalties - advanceTotal)
+  const netSalary = round(calculatedSalary + overtimePay + weekendPay + bonusTotal - penalties - advanceTotal - deductionTotal)
   const difference = round(netSalary - baseSalary)
 
   // --- Farq sabablari (notes) ---
@@ -516,7 +552,23 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
     notes.push(`Dam olish kuni ishlagan (${list}): ${minutesToHours(weekendMinutes)} soat — +${formatSom(weekendPay)} so'm`)
   }
   if (totalLate > 0) {
-    notes.push(`Jami ${totalLate} daqiqa kech qolish (${lateCount} kun) — jarima ${formatSom(-penalties)} so'm`)
+    notes.push(`Jami ${totalLate} daqiqa kech qolish (${lateCount} kun) — jarima ${formatSom(-latePenalty)} so'm`)
+  }
+  if (totalEarly > 0) {
+    notes.push(`Jami ${round(totalEarly)} daqiqa erta ketish (${earlyCount} kun)${earlyPenalty ? ` — jarima ${formatSom(-earlyPenalty)} so'm` : ''}`)
+  }
+  if (excusedDates.length) {
+    const byKind = Object.keys(EXCUSE_LABEL).map((k) => [k, excusedDates.filter((s) => s.excuse === k)]).filter(([, l]) => l.length)
+    const parts = byKind.map(([k, l]) => `${EXCUSE_LABEL[k].toLowerCase()} ${l.length} (${excusedPaid[k] ? 'pullik' : 'pulsiz'}): ${l.map((x) => formatDateShort(x.date)).join(', ')}`)
+    notes.push(`Sababli kunlar — ${parts.join('; ')}`)
+  }
+  if (missedScheduled.length) {
+    notes.push(`Grafikda bor, lekin kelmagan: ${missedScheduled.length} smena (${missedScheduled.map(formatDateShort).join(', ')})`)
+  }
+  for (const a of adjustments) {
+    const why = a.reason ? ` (${a.reason})` : ''
+    if (a.kind === 'bonus') notes.push(`Bonus${why} — +${formatSom(adjAmount(a))} so'm`)
+    else if (a.kind === 'deduction') notes.push(`Ushlanma${why} — ${formatSom(-adjAmount(a))} so'm`)
   }
   for (const a of advances) {
     const when = a.date ? ` ${formatDateShort(a.date)}` : ''
@@ -529,8 +581,9 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   if (incompleteDays.length > 0) {
     notes.push(`${incompleteDays.length} kun faqat bitta punch (kirish yoki chiqish yo'q) — to'liq kun hisoblandi, tekshiring (${incompleteDays.map(formatDateShort).join(', ')})`)
   }
-  if (duty) notes.unshift(`Sutkalik smena: ${workingDaysPresent} sutka ishladi (kutilgan ${expected})`)
-  if (free) notes.unshift(`Ikki xil smena: ${workingDaysPresent} smena ishladi (kutilgan ${expected})`)
+  const fromSchedule = scheduleDates ? ', grafik bo\'yicha' : ''
+  if (duty) notes.unshift(`Sutkalik smena: ${workingDaysPresent} sutka ishladi (kutilgan ${expected}${fromSchedule})`)
+  if (free) notes.unshift(`Ikki xil smena: ${workingDaysPresent} smena ishladi (kutilgan ${expected}${fromSchedule})`)
   if (extraShifts > 0 && employee.calc_type !== 'hourly') {
     notes.push(`${extraShifts} ta ortiqcha smena to'lanmadi (kutilgan ${expected}, oylik belgilangandan oshmaydi)`)
   }
@@ -570,6 +623,13 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
     weekend_pay: round(weekendPay),
     penalties: round(penalties),
     advance_deduction: round(advanceTotal),
+    early_leave_count: earlyCount,
+    early_leave_minutes: round(totalEarly),
+    bonus_total: bonusTotal,
+    deduction_total: deductionTotal,
+    excused_days: excusedDates.length,
+    excused_paid_days: paidExcused,
+    missed_scheduled: missedScheduled.length,
     net_salary: round(netSalary),
     difference: round(difference),
     notes: notes.join('\n'),

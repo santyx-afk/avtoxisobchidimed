@@ -20,9 +20,11 @@ export function buildOnecExport({ month, results, advances = [], locked = false,
   }
   const employees = results
     .map(({ employee, summary: s }) => {
-      const accrued = num(s.calculated_salary) + num(s.overtime_pay) + num(s.weekend_pay)
+      const bonus = num(s.bonus_total)
+      const accrued = num(s.calculated_salary) + num(s.overtime_pay) + num(s.weekend_pay) + bonus
       const penalties = num(s.penalties)
       const advance = num(s.advance_deduction)
+      const other = num(s.deduction_total)
       return {
         employee_id: employee.id || s.employee_id,
         ivms_id: employee.ivms_person_id ? String(employee.ivms_person_id) : null,
@@ -37,11 +39,13 @@ export function buildOnecExport({ month, results, advances = [], locked = false,
         salary: num(s.calculated_salary),
         overtime_pay: num(s.overtime_pay),
         weekend_pay: num(s.weekend_pay),
+        bonus,
         accrued,
         penalties,
         advance,
         advances: advByEmp.get(employee.id || s.employee_id) || [],
-        deductions: penalties + advance,
+        other_deductions: other,
+        deductions: penalties + advance + other,
         net: num(s.net_salary),
       }
     })
@@ -54,7 +58,7 @@ export function buildOnecExport({ month, results, advances = [], locked = false,
     closed: !!locked,
     generated_at: now.toISOString(),
     currency: 'UZS',
-    totals: { employees: employees.length, accrued: sum('accrued'), penalties: sum('penalties'), advance: sum('advance'), deductions: sum('deductions'), net: sum('net') },
+    totals: { employees: employees.length, accrued: sum('accrued'), bonus: sum('bonus'), penalties: sum('penalties'), advance: sum('advance'), other_deductions: sum('other_deductions'), deductions: sum('deductions'), net: sum('net') },
     employees,
   }
 }
@@ -77,8 +81,8 @@ export function downloadOnecJson(data) {
 const COLS = [
   ['ivms_id', 'IVMS ID', 9], ['name', 'Xodim', 26], ['position', 'Lavozim', 16], ['department', 'Bo\'lim', 14],
   ['work_days', 'Kelgan kun', 10], ['expected_days', 'Kutilgan kun', 11], ['base_salary', 'Belgilangan', 13],
-  ['salary', 'Oylik (kunlar)', 14], ['overtime_pay', 'Overtime', 12], ['weekend_pay', 'Dam olish kuni', 13],
-  ['accrued', 'Hisoblangan', 13], ['penalties', 'Jarima', 11], ['advance', 'Avans', 12],
+  ['salary', 'Oylik (kunlar)', 14], ['overtime_pay', 'Overtime', 12], ['weekend_pay', 'Dam olish kuni', 13], ['bonus', 'Bonus', 11],
+  ['accrued', 'Hisoblangan', 13], ['penalties', 'Jarima', 11], ['advance', 'Avans', 12], ['other_deductions', 'Boshqa ushlanma', 13],
   ['deductions', 'Ushlanma jami', 13], ['net', "To'lanadi (net)", 14],
 ]
 

@@ -16,7 +16,7 @@ Yangi sessiya shu jadvaldan davom etadi.
 | B7 — LAN, parollar, xodim sahifasi | 16, 37 (36) | `claude/b7-lan-parollar` | ✅ tayyor |
 | B8 — MCP server | 15 | `claude/b8-mcp-server` | ✅ tayyor |
 | B9 — 1C avans va eksport | 20, 29, `1C-TODO.md` | `claude/b9-1c-avans-eksport` | ✅ tayyor |
-| B10 — qo'shimchalar | 27, 30, 31, 32, 33, 35 | — | ⏳ keyingi |
+| B10 — qo'shimchalar | 27, 30, 31, 32, 33, 35 | `claude/b10-qoshimchalar` | ✅ tayyor |
 
 **Exe yig'ish:** Linux konteynerda wine ishlamaydi (NSIS uninstaller wine talab qiladi). Exe GitHub Actions →
 «Windows ilova» workflow'i (`workflow_dispatch`, windows-latest) bilan yig'iladi; artefakt: `Dimed-Salary-Windows`.
@@ -138,6 +138,30 @@ Yangi sessiya shu jadvaldan davom etadi.
 - 1C tomoni (`1C-TODO.md`) — 1C dasturchisi qiladi; MedHisob'dagi haqiqiy hujjat/maydon nomlari aniqlanib, HTTP-servis moduliga qo'yiladi.
 - 1C da hujjat keyin o'zgartirilsa/bekor qilinsa, ilovaga avtomatik yetmaydi (avansni qo'lda o'chirib, qayta olish).
 - Keyingi: B10 (27, 30, 31, 32, 33, 35).
+
+### B10 — nima qilindi
+- **35 — erta ketish:** kunlik qatorda `early_leave_minutes` (jadval tugashi − chiqish − imtiyoz; faqat ish kunida, smenali xodimlarda yo'q). Hisobotda `early_leave_count/minutes`, Excel'da ustunlar, Reyting → «Eng ko'p erta ketgan», «Ideal» kechikish + erta ketish bo'yicha. Jarima `settings.early_leave_penalty_per_min` (standart 0) — `penalties` ga qo'shiladi.
+- **33 — bonus/ushlanma:** oy bo'yicha `month_data` (`adjustments:YYYY-MM`) — `src/lib/monthDataActions.js` (`addAdjustment/removeAdjustment`, sabab majburiy, audit, qayta hisob). Net: `+ bonus − deduction`. UI: xodim oynasi → «Bonus va ushlanmalar». 1C eksportida `bonus`, `other_deductions`.
+- **32 — sababli kun:** `day_overrides` ga `excuse: vacation|sick|leave` (qayta olishda saqlanadi). «Kelmagan» hisoblanmaydi; pullik/pulsiz — `settings.excused_paid` (standart: ta'til va kasallik pullik, ruxsat pulsiz). Hisobotda `excused_days/excused_paid_days`, izohda alohida qator. UI: kun tahririda «Ta'til / Kasallik / Ruxsat».
+- **31 — smena grafigi:** «Smena grafigi» sahifasi (`src/pages/Schedule.jsx`): smenali faol xodimlar × kunlar, «Kun ora (1/2)», «Kelganlari», «Tozalash». `month_data` (`schedule:YYYY-MM`). Grafik bo'lsa kutilgan smena = grafikdagi kunlar soni (`duty_days` o'rniga); grafikda bor, lekin kelmagan kunlar qizil va izohda (`missed_scheduled`).
+- **30 — avtomatik yangilanish:** `desktop/updater.cjs` (tashqi kutubxonasiz — paketda `node_modules` yo'q): GitHub Releases API → versiya solishtirish → yuklab olish (hajm + `latest.yml` sha512) → `store.snapshot('yangilanish-<versiya>')` + fleshka zaxirasi → NSIS `/S --updated --force-run`. Ishga tushgandan 20 s keyin va har 6 soatda tekshiradi; sarlavhada «Yangi versiya» belgisi, Sozlamalar → «Yangilanish». `package.json`: `version 1.1.0`, `build.publish` (github) — `latest.yml` yaratilishi uchun (`--publish never` qoladi). `desktop.yml`: tegda Release'ga exe + `latest.yml` + `.blockmap`.
+- **27 — `docs/terminal.md`:** Hikvision «Attendance Mode → Manual and Auto», 12:00 chegarasi, tungi xodimlar uchun eslatma.
+- Supabase `schema.sql`: `salary_calculations` (`early_leave_*`, `bonus_total`, `deduction_total`, `excused_*`, `missed_scheduled`), `attendance_records` (`early_leave_minutes`, `excuse`), RPC'lar yangilandi. Yangi oy ma'lumoti `settings` jadvalida (`schedule:/adjustments:` kalitlari) — jadval qo'shilmagan.
+- Testlar: `src/lib/b10.test.js`, `desktop/updater.test.js`. Jami 306 test.
+
+### B10 — qolgan / keyingi qadam
+- **Birinchi Release:** hamma PR'lar (#17 → #26) merge qilingach, `main` da `git tag v1.1.0 && git push origin v1.1.0` → Actions exe'ni Release'ga qo'yadi. Hozir o'rnatilgan 1.0.0 da yangilagich yo'q — 1.1.0 ni bir marta qo'lda o'rnating; keyingi versiyalar (1.1.1, …) tugma bilan yangilanadi. Har relizda `package.json` versiyasini oshiring.
+- Supabase (veb) rejimida: `schema.sql` dagi `alter table` va RPC'larni SQL Editor'da qayta ishga tushiring.
+- Terminal sozlamasi (27) — qurilmada qo'lda; bir haftadan keyin muammoli kunlar sonini solishtiring.
+
+## Umumiy yakun (B1–B10)
+- Barcha 37 band bajarildi (36 — 37 ga birlashtirilgan: boshqaruvchi va xodim rollari).
+- **Egasi qiladigan ishlar:**
+  1. PR'larni tartib bilan merge qilish: B1 (#17) → … → B10.
+  2. Exe'ni o'rnatish (Actions artefakti yoki `v1.1.0` Release).
+  3. Noyabrni terminaldan **qayta olish** (xom punchlar saqlanadi, 2–6-bandlar to'liq ishlaydi), keyin «Qayta hisoblash».
+  4. Xodim kartochkalarini tuzatish (audit 4-bo'lim: oylik 1 so'm, `duty_days` 30/26, dam olish kunlari), bayramlarni qo'shish (Sozlamalar → «O'zbekiston bayramlari»).
+  5. 1C tomoni — `1C-TODO.md`; terminal — `docs/terminal.md`.
 
 ---
 

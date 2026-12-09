@@ -1,9 +1,10 @@
 // IVMS hisobotini qayta ishlash: parse -> ishchilarni moslashtirish -> hisoblash -> saqlash
 import { parseIvmsHtml, normalizeName } from './ivmsParser'
 import { calcEmployeeSalary } from './salaryCalc'
+import { getShiftSchedule, listAdjustments, groupByEmployee } from './monthData'
 import { dayText, sessionsText } from './dayEdit'
 import { TERM_KEYS, SNAPSHOT_DEFAULTS, termsForMonth, hasPay } from './termsHistory'
-import { IVMS_FORMAT, DAY_ISSUE } from './constants'
+import { IVMS_FORMAT, DAY_ISSUE, EXCUSE_LABEL } from './constants'
 import { isMonthLocked, assertMonthUnlocked } from './monthLock'
 import * as db from './db'
 
@@ -13,7 +14,7 @@ const pidOf = (v) => String(v ?? '').trim()
 // o'tgan oy qayta hisoblanganda shu shartlar bilan qoladi
 const SETTING_KEYS = [
   'late_penalty_per_min', 'grace_period_min', 'overtime_multiplier', 'weekend_multiplier', 'weekend_days', 'holidays',
-  'min_shift_minutes',
+  'min_shift_minutes', 'early_leave_penalty_per_min', 'excused_paid',
 ]
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj?.[k] !== undefined).map((k) => [k, obj[k]]))
 // snapshot'da ism ham saqlanadi (xodim keyin butunlay o'chirilsa ham tarixda nomi qoladi)
@@ -79,7 +80,8 @@ export function mergeOverrides(stored, attendance, fixes, { actor = null, at = n
       const a = attByKey.get(key)
       const orig = prev ? (prev.orig ?? null) : (a && Array.isArray(a.sessions) ? { sessions: a.sessions, issues: a.issues || [] } : null)
       byKey.set(key, {
-        employee_id: f.employeeId, date: f.date, sessions: Array.isArray(f.sessions) ? f.sessions : [],
+        employee_id: f.employeeId, date: f.date, sessions: !f.excuse && Array.isArray(f.sessions) ? f.sessions : [],
+        ...(f.excuse ? { excuse: f.excuse } : {}),
         ...(f.note ? { note: String(f.note).slice(0, 300) } : {}), orig, by: actor, at,
       })
     }
@@ -94,7 +96,7 @@ function groupOverrides(list) {
   const map = new Map()
   for (const o of list || []) {
     if (!map.has(o.employee_id)) map.set(o.employee_id, [])
-    map.get(o.employee_id).push({ date: o.date, sessions: o.sessions || [], note: o.note })
+    map.get(o.employee_id).push({ date: o.date, sessions: o.sessions || [], note: o.note, ...(o.excuse ? { excuse: o.excuse } : {}) })
   }
   return map
 }
@@ -129,7 +131,7 @@ export async function recalculateMonth(month, { useCurrent = false, dayOverrides
   if (await isMonthLocked(month)) return false // qulflangan oy — o'zgartirilmaydi
   const report = await db.getReportByMonth(month)
   if (!report) return false
-  const [employees, currentSettings, attendance, existing, advancesByEmployee, rawPunches, storedOverrides] = await Promise.all([
+  const [employees, currentSettings, attendance, existing, advancesByEmployee, rawPunches, storedOverrides, adjustments, schedule] = await Promise.all([
     db.listEmployees(),
     db.getSettings(),
     db.getAttendanceByReport(report.id),
@@ -137,7 +139,10 @@ export async function recalculateMonth(month, { useCurrent = false, dayOverrides
     loadAdvancesByEmployee(month),
     db.getRawPunches ? db.getRawPunches(month).catch(() => null) : null,
     db.getDayOverrides(month),
+    listAdjustments(month),
+    getShiftSchedule(month),
   ])
+  const adjByEmp = groupByEmployee(adjustments)
 
   // Qo'lda tuzatilgan kunlar alohida saqlanadi (day_overrides) va har qayta hisobda qayta qo'llanadi
   const { list: overrideList, restore, changed } = mergeOverrides(storedOverrides, attendance, dayOverrides, { actor })
@@ -178,7 +183,7 @@ export async function recalculateMonth(month, { useCurrent = false, dayOverrides
     if (prev?.employee_snapshot && !hasPay(prev.employee_snapshot) && employee.calc_type !== 'hourly') noPay.push(employee.name)
     const overrides = overridesByEmp.get(employee.id) || null
     // Faylda yozuvi bor yoki avval hisoblangan (faylda yo'q, "kelmagan") ishchilar
-    if (!byEmp.has(employee.id) && !prev && !overrides) continue
+    if (!byEmp.has(employee.id) && !prev && !overrides && !adjByEmp.has(employee.id)) continue
     const emp = !useCurrent && prev?.employee_snapshot
       ? { ...employee, ...SNAPSHOT_DEFAULTS, ...prev.employee_snapshot }
       : termsForMonth(employee, month)
@@ -189,6 +194,8 @@ export async function recalculateMonth(month, { useCurrent = false, dayOverrides
       advances: advancesByEmployee.get(employee.id) || [],
       month,
       dayOverrides: overrides,
+      adjustments: adjByEmp.get(employee.id) || [],
+      schedule: schedule[employee.id] || null,
     })
     // Nofaol ishchi: shu oyda ishlagan kuni bo'lmasa hisoblanmaydi (ishlagan bo'lsa — haqi saqlanadi)
     if (!employee.is_active && !(summary.work_days > 0)) continue
@@ -284,12 +291,13 @@ export function matchRecords(records, employees) {
  * Parse qilingan yozuvlar asosida hisob-kitob (DB ga yozmasdan).
  * @param {{records: Array, month: string, employees: Array, settings: object, advancesByEmployee: Map}}
  */
-export function computeReport({ records, month, employees, settings, advancesByEmployee = new Map(), dayOverrides = [] }) {
+export function computeReport({ records, month, employees, settings, advancesByEmployee = new Map(), dayOverrides = [], adjustments = [], schedule = {} }) {
   // Moslash barcha ishchilar bo'yicha (nofaol ishchi "tizimda yo'q" bo'lib chiqmasin),
   // hisoblash — faqat faollar uchun
   const { byEmployee, unmatched, ambiguousNames, learnedPersonIds } = matchRecords(records, employees)
   const activeEmployees = employees.filter((e) => e.is_active)
   const overridesByEmp = groupOverrides(dayOverrides)
+  const adjByEmp = groupByEmployee(adjustments)
 
   const results = []
   const allDays = []
@@ -300,6 +308,7 @@ export function computeReport({ records, month, employees, settings, advancesByE
     const advances = advancesByEmployee.get(employee.id) || []
     const { summary, days } = calcEmployeeSalary({
       employee, records: empRecords, settings, advances, month, dayOverrides: overridesByEmp.get(employee.id) || null,
+      adjustments: adjByEmp.get(employee.id) || [], schedule: schedule[employee.id] || null,
     })
     results.push({ employee, summary, hasData: empRecords.length > 0 })
     allDays.push(...days)
@@ -384,11 +393,13 @@ export async function processIvmsFile({ html, fileName, source = 'manual', expec
   }
   await assertMonthUnlocked(parsed.month)
 
-  const [employees, settings, advancesByEmployee, dayOverrides] = await Promise.all([
+  const [employees, settings, advancesByEmployee, dayOverrides, adjustments, schedule] = await Promise.all([
     db.listEmployees(),
     db.getSettings(),
     loadAdvancesByEmployee(parsed.month),
     loadDayOverrides(parsed.month), // qo'lda tuzatishlar qayta olishda ham qayta qo'llanadi
+    listAdjustments(parsed.month),
+    getShiftSchedule(parsed.month),
   ])
 
   const computed = computeReport({
@@ -398,6 +409,8 @@ export async function processIvmsFile({ html, fileName, source = 'manual', expec
     settings,
     advancesByEmployee,
     dayOverrides,
+    adjustments,
+    schedule,
   })
 
   const report = await saveReport({
@@ -433,7 +446,7 @@ export async function saveDayFixes(month, fixes, { actor = null } = {}) {
     at, by: actor, action: f.remove ? 'day_fix_remove' : 'day_fix', month,
     employee_id: f.employeeId, employee_name: f.employeeName || null, date: f.date,
     before: before.has(dayKey(f.employeeId, f.date)) ? dayText(before.get(dayKey(f.employeeId, f.date))) : '—',
-    after: f.remove ? 'tuzatish bekor qilindi' : (sessionsText(f.sessions) || 'kelmagan'),
+    after: f.remove ? 'tuzatish bekor qilindi' : f.excuse ? `sababli: ${EXCUSE_LABEL[f.excuse] || f.excuse}` : (sessionsText(f.sessions) || 'kelmagan'),
     ...(f.note ? { note: String(f.note).slice(0, 300) } : {}),
   }))
   await recalculateMonth(month, { dayOverrides: fixes, actor })

@@ -1,7 +1,7 @@
 {
   "name": "dimed-salary",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Dimed klinikasi uchun HR oylik hisoblash tizimi",
   "scripts": {
@@ -74,6 +74,13 @@
     },
     "asarUnpack": [
       "desktop/mcp/**"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "santyx-afk",
+        "repo": "avtoxisobchidimed"
+      }
     ]
   }
 }

@@ -207,23 +207,25 @@ Fayl formati (`format: "dimed-salary/1c-salary"`, `version: 1`):
   "closed": true,
   "generated_at": "2026-12-01T10:00:00.000Z",
   "currency": "UZS",
-  "totals": { "employees": 42, "accrued": 135000000, "penalties": 0, "advance": 1445000, "deductions": 1445000, "net": 133555000 },
+  "totals": { "employees": 42, "accrued": 135000000, "bonus": 0, "penalties": 0, "advance": 1445000, "other_deductions": 0, "deductions": 1445000, "net": 133555000 },
   "employees": [
     {
       "employee_id": "…", "ivms_id": "1001", "name": "Narimbetov Ali", "position": "Hamshira", "department": "",
       "calc_type": "fix", "work_days": 24, "expected_days": 25, "hours": 192.5,
       "base_salary": 4000000, "salary": 3840000, "overtime_pay": 0, "weekend_pay": 0,
-      "accrued": 3840000, "penalties": 0,
+      "bonus": 0, "accrued": 3840000, "penalties": 0,
       "advance": 500000, "advances": [{ "date": "2026-11-15", "amount": 500000, "onec_doc_id": "3f2b8c1e-…", "reason": "1C №MH-000123" }],
-      "deductions": 500000, "net": 3340000
+      "other_deductions": 0, "deductions": 500000, "net": 3340000
     }
   ]
 }
 ```
 
 Qoidalar:
-- `accrued = salary + overtime_pay + weekend_pay` — hisoblangan.
-- `deductions = penalties + advance` — ushlanmalar jami.
+- `accrued = salary + overtime_pay + weekend_pay + bonus` — hisoblangan (`bonus` — qo'lda qo'shilgan premiya).
+- `penalties` — kechikish va erta ketish jarimalari.
+- `other_deductions` — qo'lda qo'shilgan ushlanmalar (sababi ilovada).
+- `deductions = penalties + advance + other_deductions` — ushlanmalar jami.
 - `net = accrued - deductions` — to'lanadi.
 - Summalar butun so'mda.
 - `closed: false` — oy hali yopilmagan (raqamlar o'zgarishi mumkin). Bunday faylni yuklamang.

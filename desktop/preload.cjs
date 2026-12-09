@@ -63,6 +63,22 @@ contextBridge.exposeInMainWorld('dimed', {
     chats: (input) => ipcRenderer.invoke('telegram:chats', input),
     test: (input) => ipcRenderer.invoke('telegram:test', input),
   },
+  update: {
+    status: () => ipcRenderer.invoke('update:status'),
+    check: () => ipcRenderer.invoke('update:check'),
+    download: () => ipcRenderer.invoke('update:download'),
+    install: () => ipcRenderer.invoke('update:install'),
+    onStatus: (cb) => {
+      const h = (_e, st) => cb(st)
+      ipcRenderer.on('update:status', h)
+      return () => ipcRenderer.removeListener('update:status', h)
+    },
+    onProgress: (cb) => {
+      const h = (_e, p) => cb(p)
+      ipcRenderer.on('update:progress', h)
+      return () => ipcRenderer.removeListener('update:progress', h)
+    },
+  },
   backup: {
     save: () => ipcRenderer.invoke('backup:save'),
     restore: () => ipcRenderer.invoke('backup:restore'),
