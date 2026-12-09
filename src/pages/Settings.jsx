@@ -10,6 +10,7 @@ import { IS_DEMO } from '../lib/db'
 import { SUPABASE_URL, IS_DESKTOP } from '../lib/config'
 import DesktopSettings from '../components/DesktopSettings'
 import AuditLog from '../components/AuditLog'
+import { mergeHolidays, hasEidDates, holidayName } from '../lib/holidays'
 import * as db from '../lib/db'
 
 export default function Settings() {
@@ -19,6 +20,7 @@ export default function Settings() {
   const [saved, setSaved] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
   const [holidayInput, setHolidayInput] = useState('')
+  const [holidayYear, setHolidayYear] = useState(new Date().getFullYear())
   const set = (k, v) => { setForm((f) => ({ ...f, [k]: v })); setSaved(false) }
 
   useEffect(() => {
@@ -43,6 +45,10 @@ export default function Settings() {
       if (list.includes(date)) return f
       return { ...f, holidays: [...list, date].sort() }
     })
+  }
+  function addUzHolidays() {
+    setSaved(false)
+    setForm((f) => ({ ...f, holidays: mergeHolidays(f.holidays, holidayYear) }))
   }
   function removeHoliday(date) {
     setSaved(false)
@@ -169,12 +175,29 @@ export default function Settings() {
               <Plus className="h-4 w-4" /> Qo'shish
             </button>
           </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              type="number"
+              className="input tabular w-24"
+              value={holidayYear}
+              min={2024}
+              max={2100}
+              onChange={(e) => setHolidayYear(Number(e.target.value) || new Date().getFullYear())}
+              aria-label="Yil"
+            />
+            <button type="button" onClick={addUzHolidays} className="btn-secondary shrink-0">
+              <PartyPopper className="h-4 w-4" /> O'zbekiston bayramlarini qo'shish
+            </button>
+            {!hasEidDates(holidayYear) && (
+              <span className="text-xs text-amber-600">{holidayYear}-yil hayit sanalari hali kiritilmagan — e'lon qilingach qo'lda qo'shing</span>
+            )}
+          </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {(form.holidays || []).length === 0 ? (
               <span className="text-sm text-slate-400">Bayram kunlari kiritilmagan</span>
             ) : (
               (form.holidays || []).map((date) => (
-                <span key={date} className="badge-green gap-1.5 pr-1">
+                <span key={date} className="badge-green gap-1.5 pr-1" title={holidayName(date)}>
                   {formatDate(date)}
                   <button type="button" onClick={() => removeHoliday(date)} className="rounded-full p-0.5 hover:bg-emerald-200/60 dark:hover:bg-emerald-500/20" aria-label="O'chirish">
                     <X className="h-3 w-3" />

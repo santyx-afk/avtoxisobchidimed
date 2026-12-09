@@ -140,7 +140,14 @@ function PasswordCard() {
 function BackupCard() {
   const [msg, setMsg] = useState(null)
   const [confirm, setConfirm] = useState(false)
+  const [extra, setExtra] = useState(null)
   const info = desktopInfo()
+  useEffect(() => { desktopBackup.getExtra?.().then(setExtra).catch(() => {}) }, [])
+  async function extraAction(fn) {
+    const r = await fn()
+    if (!r?.canceled) setExtra(await desktopBackup.getExtra())
+    if (r && r.ok === false && !r.canceled) setMsg({ ok: false, text: r.error || 'Zaxira olinmadi' })
+  }
 
   async function save() {
     const r = await desktopBackup.save()
@@ -168,6 +175,20 @@ function BackupCard() {
       <div className="mt-4 flex flex-wrap gap-2">
         <button className="btn-secondary" onClick={save}><HardDriveDownload className="h-4 w-4" /> Zaxira nusxani saqlash</button>
         <button className="btn-secondary" onClick={() => setConfirm(true)}><Upload className="h-4 w-4" /> Zaxiradan tiklash</button>
+      </div>
+      <div className="mt-4 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/50">
+        <p className="font-medium text-slate-700 dark:text-slate-200">Qo'shimcha avtomatik zaxira (ikkinchi disk yoki fleshka)</p>
+        <p className="mt-0.5 text-xs text-slate-500">Har kuni (dastur ochilganda va ochiq tursa har soatda tekshirib) shu papkaga nusxa olinadi, oxirgi 14 kun saqlanadi.</p>
+        {extra?.extraDir ? (
+          <p className="mt-2 break-all text-xs text-slate-500">Papka: <b>{extra.extraDir}</b>{extra.last && (
+            <span className={extra.last.ok ? 'text-emerald-600' : 'text-red-600'}> · oxirgi: {new Date(extra.last.at).toLocaleString('ru-RU')} — {extra.last.ok ? 'olindi' : extra.last.error}</span>
+          )}</p>
+        ) : <p className="mt-2 text-xs text-amber-600">Papka tanlanmagan</p>}
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button className="btn-secondary btn-sm" onClick={() => extraAction(desktopBackup.chooseExtra)}>Papkani tanlash</button>
+          {extra?.extraDir && <button className="btn-secondary btn-sm" onClick={() => extraAction(desktopBackup.runExtra)}>Hozir zaxiralash</button>}
+          {extra?.extraDir && <button className="btn-ghost btn-sm" onClick={() => extraAction(desktopBackup.clearExtra)}>O'chirish</button>}
+        </div>
       </div>
       {msg && <Notice ok={msg.ok}>{msg.text}</Notice>}
       <ConfirmDialog

@@ -33,6 +33,10 @@ export const desktopIsapi = {
 export const desktopBackup = {
   save: () => api().backup.save(), // { ok, path?, canceled? }
   restore: () => api().backup.restore(),
+  getExtra: () => api().backup.getExtra(), // { extraDir, last: { at, ok, path?, error? } }
+  chooseExtra: () => api().backup.chooseExtra(),
+  clearExtra: () => api().backup.clearExtra(),
+  runExtra: () => api().backup.runExtra(),
 }
 
 export const desktopInfo = () => ({ version: api()?.version || '', dataDir: api()?.dataDir || '' })

@@ -8,6 +8,7 @@ import {
 } from 'recharts'
 import { PageHeader, PageLoader, StatCard, EmptyState, ConfirmDialog } from '../components/ui'
 import DataTable from '../components/DataTable'
+import MonthCloseDialog from '../components/MonthCloseDialog'
 import SalaryDetail from '../components/SalaryDetail'
 import { formatSom, formatSigned, formatMonth, formatDateTime } from '../lib/format'
 import { CALC_TYPE_LABEL, REPORT_SOURCE_LABEL } from '../lib/constants'
@@ -26,6 +27,7 @@ export default function History() {
   const [detail, setDetail] = useState(null)
   const [lockedMonths, setLockedMonths] = useState([])
   const [unlockAsk, setUnlockAsk] = useState(false)
+  const [closeAsk, setCloseAsk] = useState(false)
   const [lockBusy, setLockBusy] = useState(false)
   const [lockError, setLockError] = useState('')
 
@@ -67,6 +69,7 @@ export default function History() {
     } finally {
       setLockBusy(false)
       setUnlockAsk(false)
+      setCloseAsk(false)
     }
   }
 
@@ -176,7 +179,7 @@ export default function History() {
                   <LockOpen className="h-4 w-4" /> Oyni ochish
                 </button>
               ) : (
-                <button onClick={() => changeLock(cur.month, true)} disabled={lockBusy} className="btn-secondary btn-sm" title="Oyni yopish — o'zgarishlardan himoya">
+                <button onClick={() => setCloseAsk(true)} disabled={lockBusy} className="btn-secondary btn-sm" title="Oyni yopish — o'zgarishlardan himoya">
                   <Lock className="h-4 w-4" /> Oyni yopish
                 </button>
               )}
@@ -216,6 +219,15 @@ export default function History() {
         message={`${formatMonth(selected)} oyi ochilsa, uni qayta hisoblash, hisobotni almashtirish va avans o'zgartirish mumkin bo'ladi (agent fayli ham qayta yozishi mumkin). Ochilsinmi?`}
         confirmText="Ha, ochish"
         danger={false}
+      />
+
+      <MonthCloseDialog
+        open={closeAsk}
+        month={selected}
+        view={view}
+        busy={lockBusy}
+        onClose={() => setCloseAsk(false)}
+        onConfirm={() => changeLock(selected, true)}
       />
 
       <SalaryDetail open={!!detail} onClose={() => setDetail(null)} employee={detail?.employee} summary={detail?.summary} days={detail?.days || []} month={selected} />
