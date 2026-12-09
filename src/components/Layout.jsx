@@ -7,7 +7,8 @@ import {
 import clsx from 'clsx'
 import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
-import { APP_NAME, APP_SUBTITLE } from '../lib/config'
+import { APP_NAME, APP_SUBTITLE, IS_DESKTOP } from '../lib/config'
+import AutoFetchRunner from './AutoFetchRunner'
 import { IS_DEMO } from '../lib/db'
 import logoIcon from '../assets/dimed-icon.svg'
 
@@ -115,6 +116,7 @@ export default function Layout() {
         </header>
 
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+          {IS_DESKTOP && <AutoFetchRunner />}
           <Outlet />
         </main>
       </div>

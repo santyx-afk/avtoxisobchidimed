@@ -46,6 +46,8 @@ alter table public.employees add column if not exists duty_24h             boole
 alter table public.employees add column if not exists duty_days            integer;
 -- Ikki xil smena (kunduzi/kechasi): jadvalsiz, faqat Приход/Уход bo'yicha; duty_days — oyiga kutilgan smenalar
 alter table public.employees add column if not exists two_shifts           boolean not null default false;
+-- Telegram chat ID (Уход bosilmagan kuni xodimning o'ziga xabar; Windows ilovada ishlatiladi)
+alter table public.employees add column if not exists telegram_chat_id     text;
 
 -- IVMS ID bo'yicha moslash (bir xil ismlilarni ajratish uchun) — takrorlanmas
 create unique index if not exists employees_ivms_person_id_key
