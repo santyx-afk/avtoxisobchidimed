@@ -14,6 +14,7 @@ import { formatSom, formatSigned, formatMonth, formatDateTime } from '../lib/for
 import { CALC_TYPE_LABEL, REPORT_SOURCE_LABEL } from '../lib/constants'
 import { loadMonthView, monthSummary } from '../lib/reportView'
 import { exportMonthToExcel } from '../lib/excel'
+import { buildOnecExport, downloadOnecJson, downloadOnecExcel } from '../lib/onecExport'
 import { useTheme } from '../lib/theme'
 import { getLockedMonths, setMonthLocked } from '../lib/monthLock'
 import * as db from '../lib/db'
@@ -70,6 +71,21 @@ export default function History() {
       setLockBusy(false)
       setUnlockAsk(false)
       setCloseAsk(false)
+    }
+  }
+
+  // 1C uchun eksport (29): odatda yopilgan oy; ochiq oyda tasdiq so'raladi
+  async function exportOnec(kind) {
+    const month = selected
+    const locked = lockedMonths.includes(month)
+    if (!locked && !window.confirm(`${formatMonth(month)} hali yopilmagan — raqamlar o'zgarishi mumkin. Baribir eksport qilinsinmi?`)) return
+    setLockError('')
+    try {
+      const data = buildOnecExport({ month, results: view.results, advances: await db.listAdvances({ month }), locked })
+      if (kind === 'json') downloadOnecJson(data)
+      else await downloadOnecExcel(data)
+    } catch (e) {
+      setLockError(e.message || 'Eksportda xatolik')
     }
   }
 
@@ -188,6 +204,12 @@ export default function History() {
                 className="btn-secondary btn-sm"
               >
                 <Download className="h-4 w-4" /> Excel export
+              </button>
+              <button onClick={() => exportOnec('json')} className="btn-secondary btn-sm" title="1C uchun: net oylik, avans, ushlanmalar (JSON — 1C qayta ishlash bilan yuklanadi)">
+                <Download className="h-4 w-4" /> 1C (JSON)
+              </button>
+              <button onClick={() => exportOnec('xlsx')} className="btn-secondary btn-sm" title="1C uchun: net oylik, avans, ushlanmalar (Excel)">
+                <Download className="h-4 w-4" /> 1C (Excel)
               </button>
             </div>
           </div>

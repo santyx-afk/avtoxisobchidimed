@@ -7,6 +7,7 @@ const { createFileStore } = require('./fileStore.cjs')
 const { createAuthStore } = require('./authStore.cjs')
 const isapi = require('./isapi.cjs')
 const notify = require('./notify.cjs')
+const onec = require('./onec.cjs')
 const { createLanServer, localAddresses } = require('./lanServer.cjs')
 const { createLanUsers } = require('./lanUsers.cjs')
 const { createMcpEndpoint, newToken } = require('./mcpEndpoint.cjs')
@@ -103,6 +104,9 @@ function runExtraBackup(force = false) {
 // ---------- Avtomatik olish (23) va Telegram (28); bot tokeni shifrlangan ----------
 const loadAuto = () => readJson('auto') || {}
 const autoToken = (input) => (input?.token ? String(input.token).trim() : decryptSecret(loadAuto().tgSecret))
+
+// ---------- 1C (MedHisob) avanslari (20) ----------
+const loadOnec = () => readJson('onec') || {}
 
 // ---------- Lokal tarmoq (16, 37): HTTP server + ilova (renderer) ko'prigi ----------
 const LAN_DEFAULTS = { enabled: false, port: 8787 }
@@ -241,6 +245,36 @@ function registerIpc() {
     if (patch?.lastAutoDate !== undefined) next.lastAutoDate = String(patch.lastAutoDate)
     writeJson('auto', next)
     return { ok: true }
+  })
+  ipcMain.handle('onec:getConfig', () => {
+    const saved = loadOnec()
+    return { ...onec.publicOnecConfig(saved, !!decryptSecret(saved.secret)), last: saved.last || null, lastAutoDate: saved.lastAutoDate || null }
+  })
+  ipcMain.handle('onec:setConfig', (_e, input) => {
+    try {
+      writeJson('onec', onec.mergeOnecConfig(loadOnec(), input, encryptSecret))
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err.message }
+    }
+  })
+  ipcMain.handle('onec:setLast', (_e, patch) => {
+    const next = { ...loadOnec() }
+    if (patch?.last !== undefined) next.last = patch.last
+    if (patch?.lastAutoDate !== undefined) next.lastAutoDate = String(patch.lastAutoDate)
+    writeJson('onec', next)
+    return { ok: true }
+  })
+  // input: sinov uchun saqlanmagan sozlama (parol bo'sh bo'lsa saqlangani)
+  ipcMain.handle('onec:fetch', async (_e, month, input) => {
+    try {
+      const saved = loadOnec()
+      const cfg = input ? onec.mergeOnecConfig(saved, { ...input, password: undefined }, encryptSecret) : { ...onec.ONEC_DEFAULTS, ...saved }
+      const password = input?.password || decryptSecret(saved.secret)
+      return { ok: true, ...(await onec.fetchOnecAdvances(cfg, password, String(month))) }
+    } catch (err) {
+      return { ok: false, error: err.message }
+    }
   })
   ipcMain.handle('telegram:send', async (_e, messages) => {
     try {

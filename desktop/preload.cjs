@@ -52,6 +52,12 @@ contextBridge.exposeInMainWorld('dimed', {
     setConfig: (cfg) => ipcRenderer.invoke('auto:setConfig', cfg),
     setLast: (patch) => ipcRenderer.invoke('auto:setLast', patch),
   },
+  onec: {
+    getConfig: () => ipcRenderer.invoke('onec:getConfig'),
+    setConfig: (cfg) => ipcRenderer.invoke('onec:setConfig', cfg),
+    setLast: (patch) => ipcRenderer.invoke('onec:setLast', patch),
+    fetch: (month, input) => ipcRenderer.invoke('onec:fetch', month, input),
+  },
   telegram: {
     send: (messages) => ipcRenderer.invoke('telegram:send', messages),
     chats: (input) => ipcRenderer.invoke('telegram:chats', input),

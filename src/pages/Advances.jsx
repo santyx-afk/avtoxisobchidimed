@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Plus, Trash2, HandCoins, Wallet, Users, Loader2 } from 'lucide-react'
+import { Plus, Trash2, HandCoins, Wallet, Users, Loader2, Landmark } from 'lucide-react'
 import { PageHeader, PageLoader, StatCard, Modal, ConfirmDialog, Field, MoneyInput } from '../components/ui'
 import DataTable from '../components/DataTable'
 import { formatSom, formatDate, formatMonth, currentMonth } from '../lib/format'
 import { recalculateMonth } from '../lib/runCalculation'
 import { assertMonthUnlocked } from '../lib/monthLock'
 import * as db from '../lib/db'
+import { IS_DESKTOP } from '../lib/config'
+import { useAuth } from '../lib/auth'
+import OnecImportDialog from '../components/OnecImportDialog'
 
 export default function Advances() {
   const [loading, setLoading] = useState(true)
@@ -17,6 +20,8 @@ export default function Advances() {
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [recalcing, setRecalcing] = useState(false)
   const [pageError, setPageError] = useState('')
+  const [onecOpen, setOnecOpen] = useState(false)
+  const { user } = useAuth()
 
   async function loadMonths() {
     const reports = await db.listReports()
@@ -86,6 +91,11 @@ export default function Advances() {
         <select className="input w-auto" value={month} onChange={async (e) => { setMonth(e.target.value); await reloadAdvances(e.target.value) }}>
           {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
         </select>
+        {IS_DESKTOP && (
+          <button onClick={() => setOnecOpen(true)} className="btn-secondary" title="1C (MedHisob) dagi avans hujjatlarini olish">
+            <Landmark className="h-4 w-4" /> 1C dan olish
+          </button>
+        )}
         <button onClick={() => setModalOpen(true)} className="btn-primary">
           <Plus className="h-4 w-4" /> Avans qo'shish
         </button>
@@ -127,6 +137,20 @@ export default function Advances() {
             await loadMonths()
             if (savedMonth !== month) setMonth(savedMonth)
             await afterChange(savedMonth)
+          }}
+        />
+      )}
+
+      {onecOpen && (
+        <OnecImportDialog
+          month={month}
+          employees={employees}
+          actor={user?.nickname || user?.email || ''}
+          onClose={() => setOnecOpen(false)}
+          onImported={async (res) => {
+            setOnecOpen(false)
+            await reloadAdvances(month)
+            if (res.warnings?.length) window.alert(res.warnings.join('\n'))
           }}
         />
       )}
