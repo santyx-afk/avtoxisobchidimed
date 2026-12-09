@@ -1,8 +1,9 @@
 // Windows ilova sozlamalari: terminal (ISAPI), parol, zaxira nusxa.
 import { useEffect, useState } from 'react'
-import { Radio, KeyRound, HardDriveDownload, CheckCircle2, Loader2, AlertTriangle, Save, Upload, BellRing, Send, Play } from 'lucide-react'
-import { Field, ConfirmDialog } from './ui'
-import { desktopIsapi, desktopAuth, desktopBackup, desktopInfo, desktopAuto, desktopTelegram } from '../lib/desktop'
+import { Radio, KeyRound, HardDriveDownload, CheckCircle2, Loader2, AlertTriangle, Save, Upload, BellRing, Send, Play, Network, Wand2 } from 'lucide-react'
+import { Field, ConfirmDialog, Modal } from './ui'
+import { desktopIsapi, desktopAuth, desktopBackup, desktopInfo, desktopAuto, desktopTelegram, desktopLan } from '../lib/desktop'
+import * as db from '../lib/db'
 import { runDesktopAutoFetch } from '../lib/autoFetchDesktop'
 import { formatDateTime } from '../lib/format'
 
@@ -312,11 +313,169 @@ function AutoFetchCard() {
   )
 }
 
+/** Parol berish/o'zgartirish oynasi: parol ochiq ko'rinadi (xodimga berish uchun), «Yaratish» — tasodifiy */
+function PasswordDialog({ open, title, withName, onClose, onSubmit }) {
+  const [name, setName] = useState('')
+  const [pw, setPw] = useState('')
+  const [error, setError] = useState('')
+  const [done, setDone] = useState('')
+  useEffect(() => { if (open) { setName(''); setPw(''); setError(''); setDone('') } }, [open])
+  async function submit(e) {
+    e.preventDefault()
+    const r = await onSubmit({ name, password: pw })
+    if (r?.ok) setDone(pw)
+    else setError(r?.error || 'Saqlanmadi')
+  }
+  return (
+    <Modal open={open} onClose={onClose} title={title} size="sm">
+      {done ? (
+        <div className="space-y-3 text-sm">
+          <p className="text-emerald-700 dark:text-emerald-400">Saqlandi. Parolni egasiga bering (keyin ko'rinmaydi):</p>
+          <p className="tabular rounded-xl bg-slate-100 px-3 py-2 text-center text-lg font-bold tracking-wider dark:bg-slate-800">{done}</p>
+          <div className="flex justify-end"><button className="btn-primary" onClick={onClose}>Tayyor</button></div>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-3">
+          {withName && (
+            <Field label="Ism"><input className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></Field>
+          )}
+          <Field label="Parol" hint="Kamida 6 belgi; boshqa foydalanuvchinikidan farq qilishi kerak">
+            <div className="flex gap-2">
+              <input className="input tabular" value={pw} onChange={(e) => { setPw(e.target.value); setError('') }} autoComplete="off" autoFocus={!withName} />
+              <button type="button" className="btn-secondary shrink-0" onClick={async () => setPw(await desktopLan.generatePassword())}>
+                <Wand2 className="h-4 w-4" /> Yaratish
+              </button>
+            </div>
+          </Field>
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={onClose}>Bekor qilish</button>
+            <button type="submit" className="btn-primary">Saqlash</button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  )
+}
+
+/** Lokal tarmoq (16) va parollar (37): parollar faqat shu yerda (Windows ilovada) boshqariladi */
+function LanCard() {
+  const [status, setStatus] = useState(null)
+  const [form, setForm] = useState({ enabled: false, port: 8787 })
+  const [users, setUsers] = useState([])
+  const [employees, setEmployees] = useState([])
+  const [msg, setMsg] = useState(null)
+  const [dialog, setDialog] = useState(null) // { title, withName, submit }
+  const [confirm, setConfirm] = useState(null) // user
+  const reload = async () => {
+    const [st, us, emps] = await Promise.all([desktopLan.getStatus(), desktopLan.listUsers(), db.listEmployees()])
+    setStatus(st)
+    setForm({ enabled: !!st.enabled, port: st.port })
+    setUsers(us)
+    setEmployees(emps)
+  }
+  useEffect(() => { reload().catch(() => {}) }, [])
+
+  async function saveServer() {
+    setMsg(null)
+    const r = await desktopLan.setConfig({ enabled: form.enabled, port: Number(form.port) })
+    if (r.ok) setMsg({ ok: true, text: form.enabled ? 'Server ishga tushdi' : "Server o'chirildi" })
+    else setMsg({ ok: false, text: r.error })
+    await reload()
+  }
+  const managers = users.filter((u) => u.role === 'manager')
+  const byEmp = new Map(users.filter((u) => u.role === 'employee').map((u) => [u.employee_id, u]))
+  const empRows = employees.filter((e) => e.is_active || byEmp.has(e.id)).sort((a, b) => a.name.localeCompare(b.name))
+  const orphanUsers = users.filter((u) => u.role === 'employee' && !employees.some((e) => e.id === u.employee_id))
+  const openDialog = (title, withName, submit) => setDialog({ title, withName, submit: async (v) => { const r = await submit(v); if (r?.ok) reload(); return r } })
+  const changePw = (u) => openDialog(`Parolni o'zgartirish — ${u.name}`, false, ({ password }) => desktopLan.setPassword(u.id, password))
+
+  if (!status) return null
+  return (
+    <div className="card p-5">
+      <div className="mb-4 flex items-center gap-2">
+        <Network className="h-5 w-5 text-brand-500" />
+        <h3 className="font-semibold text-slate-800 dark:text-slate-100">Lokal tarmoq (brauzer orqali kirish) va parollar</h3>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex items-center gap-2 pb-2 text-sm text-slate-700 dark:text-slate-200">
+          <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> Yoqish
+        </label>
+        <Field label="Port"><input className="input tabular w-28" value={form.port} onChange={(e) => setForm({ ...form, port: e.target.value })} /></Field>
+        <button className="btn-primary" onClick={saveServer}><Save className="h-4 w-4" /> Saqlash</button>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">
+        {status.running
+          ? <>Ishlayapti. Shu tarmoqdagi kompyuter/telefondan oching: {status.addresses.map((a) => <b key={a} className="tabular mr-2">http://{a}:{status.port}</b>)}</>
+          : status.error ? <span className="text-red-600">{status.error}</span> : "O'chirilgan."}
+        {' '}Faqat lokal tarmoq manzillariga ruxsat. Windows Firewall so'rasa — «Ruxsat berish» (Private).
+        Dastur ochiq turishi kerak; 5 marta xato parol — 5 daqiqa blok.
+      </p>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <div>
+          <div className="mb-2 flex items-center justify-between">
+            <p className="font-medium text-slate-700 dark:text-slate-200">Boshqaruvchilar (to'liq huquq)</p>
+            <button className="btn-secondary btn-sm" onClick={() => openDialog("Boshqaruvchi qo'shish", true, ({ name, password }) => desktopLan.addUser({ role: 'manager', name, password }))}>Qo'shish</button>
+          </div>
+          {managers.length === 0 && <p className="text-sm text-slate-400">Hali yo'q</p>}
+          {managers.map((u) => (
+            <div key={u.id} className="flex items-center gap-2 border-b border-slate-100 py-1.5 text-sm dark:border-slate-800">
+              <span className="flex-1">{u.name}</span>
+              <button className="btn-ghost btn-sm" onClick={() => changePw(u)}>Parol</button>
+              <button className="btn-ghost btn-sm text-red-600" onClick={() => setConfirm(u)}>O'chirish</button>
+            </div>
+          ))}
+        </div>
+        <div>
+          <p className="mb-2 font-medium text-slate-700 dark:text-slate-200">Xodimlar (faqat o'z davomati)</p>
+          <div className="max-h-72 overflow-y-auto">
+            {empRows.map((e) => {
+              const u = byEmp.get(e.id)
+              return (
+                <div key={e.id} className="flex items-center gap-2 border-b border-slate-100 py-1.5 text-sm dark:border-slate-800">
+                  <span className="flex-1 truncate">{e.name}{!e.is_active && <span className="badge-slate ml-1">nofaol — kira olmaydi</span>}</span>
+                  {u ? (
+                    <>
+                      <span className="badge-green">parol bor</span>
+                      <button className="btn-ghost btn-sm" onClick={() => changePw(u)}>O'zgartirish</button>
+                      <button className="btn-ghost btn-sm text-red-600" onClick={() => setConfirm(u)}>O'chirish</button>
+                    </>
+                  ) : (
+                    <button className="btn-secondary btn-sm" onClick={() => openDialog(`Parol berish — ${e.name}`, false, ({ password }) => desktopLan.addUser({ role: 'employee', name: e.name, employee_id: e.id, password }))}>Parol berish</button>
+                  )}
+                </div>
+              )
+            })}
+            {orphanUsers.map((u) => (
+              <div key={u.id} className="flex items-center gap-2 border-b border-slate-100 py-1.5 text-sm dark:border-slate-800">
+                <span className="flex-1 truncate">{u.name} <span className="badge-slate">o'chirilgan xodim</span></span>
+                <button className="btn-ghost btn-sm text-red-600" onClick={() => setConfirm(u)}>O'chirish</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      {msg && <Notice ok={msg.ok}>{msg.text}</Notice>}
+
+      <PasswordDialog open={!!dialog} title={dialog?.title} withName={dialog?.withName} onClose={() => setDialog(null)} onSubmit={(v) => dialog.submit(v)} />
+      <ConfirmDialog
+        open={!!confirm}
+        onClose={() => setConfirm(null)}
+        onConfirm={async () => { await desktopLan.removeUser(confirm.id); setConfirm(null); reload() }}
+        title="Parolni o'chirish"
+        message={`${confirm?.name} endi lokal tarmoq orqali kira olmaydi. O'chirilsinmi?`}
+      />
+    </div>
+  )
+}
+
 export default function DesktopSettings() {
   return (
     <>
       <TerminalCard />
       <AutoFetchCard />
+      <LanCard />
       <PasswordCard />
       <BackupCard />
     </>

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { parseUsers, SUPABASE_AUTH, IS_DESKTOP } from './config'
+import { parseUsers, SUPABASE_AUTH, IS_DESKTOP, IS_LAN } from './config'
+import { lanCall } from './lanDb'
 import { supabase } from './supabase'
 import { staffUserFromSession, NO_ACCESS_MESSAGE } from './authRole'
 import { desktopAuth } from './desktop'
@@ -19,6 +20,16 @@ export function AuthProvider({ children }) {
   const [needsSetup, setNeedsSetup] = useState(false) // Windows ilova: parol hali o'rnatilmagan
 
   useEffect(() => {
+    if (IS_LAN) {
+      // LAN: sessiya serverda (HttpOnly cookie); rol — boshqaruvchi yoki xodim
+      lanCall('/api/session')
+        .then((u) => setUser(u ? { nickname: u.name, role: u.role, employee_id: u.employee_id || null } : null))
+        .catch(() => setUser(null))
+        .finally(() => setLoading(false))
+      const onLogout = () => setUser(null)
+      window.addEventListener('dimed:lan-logout', onLogout)
+      return () => window.removeEventListener('dimed:lan-logout', onLogout)
+    }
     if (IS_DESKTOP) {
       desktopAuth.status()
         .then((s) => setNeedsSetup(!s?.hasPassword))
@@ -64,6 +75,15 @@ export function AuthProvider({ children }) {
    */
   async function login(identifier, password) {
     setAuthError('')
+    if (IS_LAN) {
+      try {
+        const u = await lanCall('/api/login', { password })
+        setUser({ nickname: u.name, role: u.role, employee_id: u.employee_id || null })
+        return { ok: true }
+      } catch (e) {
+        return { ok: false, error: e.message }
+      }
+    }
     if (IS_DESKTOP) {
       const res = needsSetup ? await desktopAuth.setup(password) : await desktopAuth.verify(password)
       if (!res?.ok) return { ok: false, error: res?.error || "Parol noto'g'ri" }
@@ -103,6 +123,11 @@ export function AuthProvider({ children }) {
   }
 
   async function logout() {
+    if (IS_LAN) {
+      await lanCall('/api/logout', {}).catch(() => {})
+      setUser(null)
+      return
+    }
     if (IS_DESKTOP) {
       setUser(null)
       return

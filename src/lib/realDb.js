@@ -238,6 +238,28 @@ export async function listAudit({ limit = 200 } = {}) {
   return [...(Array.isArray(v?.list) ? v.list : [])].reverse().slice(0, limit)
 }
 
+// Xodimlarning tuzatish so'rovlari (LAN) — settings `fix_requests` kalitida (sxema o'zgarmaydi)
+const reqList = async () => { const v = await getKey('fix_requests'); return Array.isArray(v?.list) ? v.list : [] }
+export async function listFixRequests({ status, month, employeeId } = {}) {
+  return (await reqList())
+    .filter((r) => (!status || r.status === status) && (!month || r.month === month) && (!employeeId || r.employee_id === employeeId))
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+}
+export async function createFixRequest(data) {
+  const row = { ...data, id: crypto.randomUUID(), status: 'pending', created_at: new Date().toISOString() }
+  const rest = (await reqList()).filter((r) => !(r.status === 'pending' && r.employee_id === row.employee_id && r.date === row.date))
+  await setKey('fix_requests', { list: [...rest, row].slice(-3000) })
+  return row
+}
+export async function updateFixRequest(id, patch) {
+  const list = await reqList()
+  const idx = list.findIndex((r) => r.id === id)
+  if (idx === -1) throw new Error("So'rov topilmadi")
+  list[idx] = { ...list[idx], ...patch, id }
+  await setKey('fix_requests', { list })
+  return list[idx]
+}
+
 // Xom punchlar oy bo'yicha settings jadvalida (kalit `punches:YYYY-MM`) saqlanadi — sxema o'zgarmaydi
 export async function saveRawPunches(month, punches) {
   const { error } = await supabase.from('settings')
