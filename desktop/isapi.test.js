@@ -105,3 +105,16 @@ describe('isapi — yordamchilar', () => {
     expect(isapi.buildRawHtml([{ pid: '1', name: 'A<b>&', stamp: 'x', state: 'Нет', reader: 'r' }])).toContain('A&lt;b&gt;&amp;')
   })
 })
+
+describe('dedupeRecords — 60 soniya ichidagi takrorlar', () => {
+  const r = (pid, stamp, state = 'Приход') => ({ pid, name: `X${pid}`, stamp, state })
+  it("bir xodim, bir xil holat, 60 soniya ichida — bitta; boshqa holat yoki boshqa xodim qoladi", () => {
+    const out = isapi.dedupeRecords([
+      r('1', '2026-11-02 08:31:00'), r('1', '2026-11-02 08:31:04'), r('1', '2026-11-02 08:32:00'),
+      r('1', '2026-11-02 08:31:10', 'Уход'), r('2', '2026-11-02 08:31:02'), r('1', '2026-11-02 08:33:01'),
+    ])
+    expect(out.map((x) => `${x.pid} ${x.stamp.slice(11)} ${x.state}`)).toEqual([
+      '1 08:31:00 Приход', '1 08:31:10 Уход', '1 08:33:01 Приход', '2 08:31:02 Приход',
+    ])
+  })
+})

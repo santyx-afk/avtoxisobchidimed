@@ -1,5 +1,43 @@
 # Dimed Salary — Handoff
 
+## Audit 09.12.2026 bo'yicha ishlar (muddat: 10.12.2026)
+
+Har bosqich — alohida branch va PR (`main`ga, tartib bilan merge qiling: B1 → B2 → ...).
+Yangi sessiya shu jadvaldan davom etadi.
+
+| Bosqich | Bandlar | Branch | Holat |
+|---|---|---|---|
+| B1 — hisob xatolari | 2–7, 9, 14, 22 (11) | `claude/b1-hisob-tuzatishlari` | ✅ tayyor |
+| B2 — tuzatishlar saqlanishi, qo'lda tuzatish UI | 1, 10, 18, 21 | — | ⏳ keyingi |
+| B3 — tarix va snapshot | 8, 34 | — | ⏳ |
+| B4 — xodimlar, reyting, validatsiya | 12, 13, 17 | — | ⏳ |
+| B5 — logo, bayram, zaxira, oyni yopish | 19, 24, 25, 26 | — | ⏳ |
+| B6 — avtomatik olish va Telegram | 23, 28 | — | ⏳ |
+| B7 — LAN, parollar, xodim sahifasi | 16, 37 (36) | — | ⏳ |
+| B8 — MCP server | 15 | — | ⏳ |
+| B9 — 1C avans va eksport | 20, 29, `1C-TODO.md` | — | ⏳ |
+| B10 — qo'shimchalar | 27, 30, 31, 32, 33, 35 | — | ⏳ |
+
+**Exe yig'ish:** Linux konteynerda wine ishlamaydi (NSIS uninstaller wine talab qiladi). Exe GitHub Actions →
+«Windows ilova» workflow'i (`workflow_dispatch`, windows-latest) bilan yig'iladi; artefakt: `Dimed-Salary-Windows`.
+
+### B1 — nima qilindi
+- `two_shifts` juftligi 26 soatgacha (`FREE_MAX_SESSION`).
+- Ochiq smenada (Уход hali yo'q) Приход'dan ≥4 soat keyingi Приход — chiqish (xato tugma), cap ichida.
+- Takror punchlar: bir xil holat, 60 soniya ichida — bitta (`buildShiftsFromPunches` va `desktop/isapi.cjs` `dedupeRecords`).
+- `settings.min_shift_minutes` (standart 60, Sozlamalarda): undan qisqa kun hisoblanmaydi, izoh `short` (at–last, daqiqa) qoladi; qo'lda tuzatilgan kunga tegilmaydi.
+- Yozuvsiz xodimda ham `two_shifts`/`duty_24h` qo'llanadi (`recordKind([])` = `sessions`).
+- Overtime/dam olish kuni stavkasi: jadval soatlaridan har doim tushlik ayriladi; ishlangan vaqtdan (juftliklarda) ayrilmaydi; overtime chegarasi o'zgarmagan.
+- `two_shifts`/`duty_24h` (fix va kunbay): smenalar `duty_days`dan oshsa — to'lov `duty_days` bilan cheklanadi, izohda «N ta ortiqcha smena to'lanmadi».
+- `recalculateMonth`: nofaol xodim, shu oyda ishlagan kuni bo'lmasa, hisobdan chiqadi (ishlagan bo'lsa haqi saqlanadi — oy yopilmasdan ketgan xodim puli yo'qolmasin).
+- Xom punchlar oy bo'yicha saqlanadi: desktop — `data/punches-YYYY-MM.json`, demo — localStorage, Supabase — `settings` jadvali (`punches:YYYY-MM` kaliti, sxema o'zgarmaydi). «Qayta hisoblash» (va avans o'zgarishi) ular bo'lsa juftlikni qaytadan quradi; qo'lda tuzatilgan kunlar saqlanadi (`calcEmployeeSalary({ dayOverrides })`).
+
+### B1 — qolgan / keyingi qadam
+- Noyabrni terminaldan **qayta olish** kerak (xom punchlar faqat yangi olishda saqlanadi). ⚠️ Qayta olish hozircha qo'lda tuzatishlarni o'chiradi — B2 (`day_overrides`) tugaguncha Noyabrni qayta olmang yoki tuzatishlarni qayta kiritishga tayyor turing.
+- Keyingi: B2.
+
+---
+
 **Holat (2026-09-24):**
 - `main` = `0909da5` (PR #6 merge qilingan).
 - CI yashil.
@@ -134,10 +172,11 @@ Xom punchlar (bitta qator = bitta punch). Parser formatni sarlavhadagi «Вре�
 **Qoida (faqat Приход/Уход)** (`buildShiftsFromPunches`):
 - Faqat «Приход» va «Уход» hisobga olinadi; «Нет» va tanaffus punchlari e'tiborsiz.
 - Smena = **birinchi Приход → oxirgi Уход**. Kunda bir necha Приход/Уход bo'lsa ham bitta smena; orada tanaffus/tushlik **ayrilmaydi**. Smena sanasi — birinchi Приход sanasi (Уход ertasi kuni bo'lsa ham, masalan Приход 17:00, Уход 08:20).
-- Oxirgi Уход'dan 8 soatdan keyin kelgan Приход — yangi smena. Smena boshidan `max(16 soat, jadval + 4 soat)` (sutkalik: 30, ikki xil smena: 18 soat) dan uzoq punch eski smenaga tegishli emas.
-- Уход bosilmagan smena hisoblanmaydi («Ketaman bosilmagan», kun «kelmagan»); Приход'siz Уход hisoblanmaydi (izoh). 1 daqiqadan qisqa smena hisoblanmaydi.
+- Oxirgi Уход'dan 8 soatdan keyin kelgan Приход — yangi smena. Smena boshidan `max(16 soat, jadval + 4 soat)` (sutkalik: 30, ikki xil smena: 26 soat) dan uzoq punch eski smenaga tegishli emas.
+- Ochiq smenada Приход'dan ≥4 soat keyin kelgan Приход — chiqish (xato tugma). Bir xil holatdagi 60 soniya ichidagi punchlar — bitta.
+- Уход bosilmagan smena hisoblanmaydi («Ketaman bosilmagan», kun «kelmagan»); Приход'siz Уход hisoblanmaydi (izoh). `min_shift_minutes` (standart 60) dan qisqa smena hisoblanmaydi.
 - Tungi jadvalli xodimda «o'rta nuqta»dan oldingi (masalan 00:10) Приход oldingi kun smenasiga tegishli.
-- **Tushlik (`lunch_minutes`) bu formatda ishlatilmaydi**; overtime chegarasi tushliksiz jadvaldan.
+- **Tushlik (`lunch_minutes`) ishlangan vaqtdan ayrilmaydi**; overtime chegarasi tushliksiz jadvaldan, overtime/dam olish soat stavkasi esa tushlik ayrilgan jadvaldan.
 - Kechikish = kunning birinchi Приход vaqti − work_start − grace. Overtime formulasi o'zgarmagan, haqiqiy daqiqalardan.
 - Faqat «Нет» bo'lgan kun — kelmagan (dam olish kunida izoh yozilmaydi).
 
@@ -151,7 +190,7 @@ Xom punchlar (bitta qator = bitta punch). Parser formatni sarlavhadagi «Вре�
 
 **Sutkalik smena (24 soat):** ishchi formasida «Sutkalik smena» va «Oyiga sutkalar soni» (`employees.duty_24h`, `duty_days`). Bir sutka = bitta smena (Приход sanasiga, Уход ertasi kuni, juftlik ≤ 30 soat); dam olish/bayram, overtime va kelmagan kun jarimasi yo'q; fix: oylik ÷ kutilgan sutkalar × ishlagan sutkalar, kunbay: sutka × kunlik summa. Faqat xom formatda.
 
-**Ikki xil smena (kunduzi/kechasi):** ishchi formasida tumbler (`employees.two_shifts`, oyiga smenalar soni — `duty_days`). Jadval hisobga olinmaydi, faqat Приход/Уход: Приход bugun 17:00, Уход ertasi 08:20 — bitta smena (Приход sanasiga, juftlik ≤ 18 soat). Kechikish, overtime, dam olish kuni va kelmagan kun jarimasi yo'q. Fix: oylik ÷ kutilgan smenalar × ishlagan smenalar; kunbay: smena × summa.
+**Ikki xil smena (kunduzi/kechasi):** ishchi formasida tumbler (`employees.two_shifts`, oyiga smenalar soni — `duty_days`). Jadval hisobga olinmaydi, faqat Приход/Уход: Приход bugun 17:00, Уход ertasi 08:20 — bitta smena (Приход sanasiga, juftlik ≤ 26 soat). Smenalar `duty_days`dan oshsa ortiqchasi to'lanmaydi. Kechikish, overtime, dam olish kuni va kelmagan kun jarimasi yo'q. Fix: oylik ÷ kutilgan smenalar × ishlagan smenalar; kunbay: smena × summa.
 
 **Guruh stavkalari:** Ishchilar → «Guruh stavkalari» (tungi/kunduzgi hamshira, farrosh; guruh qo'shish/o'chirish mumkin). Guruhga xodimlar tanlanadi, tur (oylik / smena uchun = kunbay) va summa kiritiladi; «Saqlash» tanlangan xodimlarning oyligini shunga o'zgartiradi. Guruhlar `settings.rate_groups` da saqlanadi; xodim bitta guruhda bo'ladi.
 

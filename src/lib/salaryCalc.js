@@ -105,7 +105,10 @@ export function buildShifts(records, { workStart, workEnd }) {
 const SPLIT_GAP = 8 * 3600 // oxirgi Уход'dan shuncha vaqt o'tib kelgan Приход — yangi smena (soniya)
 const MIN_MAX_SESSION = 16 * 60 // juftlik shundan uzun bo'lmaydi (yoki jadval + 4 soat)
 const DUTY_MAX_SESSION = 30 * 60 // sutkalik smena: 24 soat + 6 soat zaxira
-const FREE_MAX_SESSION = 18 * 60 // ikki xil smena (jadvalsiz): juftlik 18 soatgacha
+const FREE_MAX_SESSION = 26 * 60 // ikki xil smena (jadvalsiz): juftlik 26 soatgacha (24 soatlik smena + zaxira)
+const MISPRESS_OUT = 4 * 3600 // ochiq smenada Приход'dan shuncha (soniya) keyin kelgan Приход — chiqish (xato tugma)
+const DUP_WINDOW = 60 // bir xil holatdagi shu oraliqdagi (soniya) punchlar — bitta bosish
+export const DEFAULT_MIN_SHIFT = 60 // standart minimal smena (daqiqa): undan qisqa kun hisoblanmaydi
 const NIGHT_MORNING_END = 10 * 60 // tungi smena: ertalabki 10:00 gacha bo'lgan punchlar oldingi kun smenasiga tegishli (faqat «Нет» ko'rsatish uchun)
 
 const dayNumber = (date) => {
@@ -131,6 +134,8 @@ export function maxSessionMinutes(workStart, workEnd) {
  *  - oxirgi Уход'dan keyin SPLIT_GAP dan uzoq Приход — yangi smena; smena boshidan `cap` dan uzoq
  *    punch eski smenaga tegishli emas;
  *  - Уход bosilmagan smena (Уход umuman yo'q) hisoblanmaydi, Приход'siz Уход hisoblanmaydi — `issues` ga yoziladi;
+ *  - ochiq smenada (Уход hali yo'q) Приход'dan ≥4 soat keyin kelgan Приход — chiqish (xato tugma), `cap` ichida;
+ *  - bir xil holatdagi 60 soniya ichidagi punchlar — bitta bosish (takror);
  *  - tungi jadvalli ishchida "o'rta nuqta"dan oldingi Приход oldingi kun smenasiga tegishli.
  */
 export function buildShiftsFromPunches(punches, { workStart, workEnd, duty24 = false, free = false }) {
@@ -140,24 +145,38 @@ export function buildShiftsFromPunches(punches, { workStart, workEnd, duty24 = f
   const cap = (free ? FREE_MAX_SESSION : duty24 ? DUTY_MAX_SESSION : maxSessionMinutes(workStart, workEnd)) * 60
 
   // Kun guruhi: kunduzgi — kalendar sana; tungi jadvalda ertalabki 10:00 gacha — oldingi kun smenasi
-  const groups = new Map() // sana -> { stateful, none: [daqiqalar (guruh sanasi 00:00 dan)] }
-  const items = []
+  // Punchlar vaqt bo'yicha; takror (bir xil holat, 60 soniya ichida) — bitta bosish, birinchisi qoladi
+  const all = []
   for (const p of punches) {
     if (!p?.date) continue
     const min = timeToMinutes(p.time)
     if (min == null) continue
     const sec = dayNumber(p.date) * 86400 + min * 60 + (parseInt(String(p.time).split(':')[2], 10) || 0)
-    const stateful = p.state === PUNCH_STATE.IN || p.state === PUNCH_STATE.OUT // tanaffus punchlari «Нет» kabi
-    const early = night && min < NIGHT_MORNING_END
-    const gDate = early ? addDays(p.date, -1) : p.date
+    all.push({ sec, state: p.state || PUNCH_STATE.NONE, date: p.date, min })
+  }
+  all.sort((a, b) => a.sec - b.sec)
+  const lastKept = {}
+  const uniq = all.filter((it) => {
+    const prev = lastKept[it.state]
+    if (prev != null && it.sec - prev <= DUP_WINDOW) return false
+    lastKept[it.state] = it.sec
+    return true
+  })
+
+  // Kun guruhi: kunduzgi — kalendar sana; tungi jadvalda ertalabki 10:00 gacha — oldingi kun smenasi
+  const groups = new Map() // sana -> { stateful, none: [daqiqalar (guruh sanasi 00:00 dan)] }
+  const items = []
+  for (const it of uniq) {
+    const stateful = it.state === PUNCH_STATE.IN || it.state === PUNCH_STATE.OUT // tanaffus punchlari «Нет» kabi
+    const early = night && it.min < NIGHT_MORNING_END
+    const gDate = early ? addDays(it.date, -1) : it.date
     if (!groups.has(gDate)) groups.set(gDate, { stateful: false, none: [] })
     const g = groups.get(gDate)
     if (stateful) {
       g.stateful = true
-      items.push({ sec, state: p.state, date: p.date, min })
-    } else g.none.push(min + (early ? 1440 : 0))
+      items.push(it)
+    } else g.none.push(it.min + (early ? 1440 : 0))
   }
-  items.sort((a, b) => a.sec - b.sec)
 
   const shifts = new Map()
   const shiftOf = (date) => {
@@ -186,9 +205,10 @@ export function buildShiftsFromPunches(punches, { workStart, workEnd, duty24 = f
   }
 
   for (const it of items) {
-    if (it.state !== PUNCH_STATE.IN && it.state !== PUNCH_STATE.OUT) continue // tanaffus punchlari e'tiborsiz
     if (cur && it.sec - cur.sec > cap) finish() // juda uzoq — eski smenaga tegishli emas
     if (it.state === PUNCH_STATE.IN) {
+      // ochiq smenada ≥4 soatdan keyingi Приход — chiqishda xato tugma bosilgan: chiqish deb olinadi
+      if (cur && cur.lastOut == null && it.sec - cur.sec >= MISPRESS_OUT) { cur.lastOut = it.sec; continue }
       if (cur && cur.lastOut != null && it.sec - cur.lastOut > SPLIT_GAP) finish() // yangi smena
       if (!cur) cur = { sec: it.sec, date: anchorOf(it), lastOut: null }
     } else if (cur) cur.lastOut = it.sec
@@ -232,11 +252,43 @@ function finalizeShifts(list) {
     })
 }
 
-/** Yozuvlar turi: xom punchlar | saqlangan juftliklar | kunlik (Punch Report) */
-function recordKind(records) {
+/**
+ * Yozuvlar turi: xom punchlar | saqlangan juftliklar | kunlik (Punch Report).
+ * Yozuv yo'q — 'sessions' (bo'sh): sutkalik / ikki xil smena sozlamasi yozuvsiz ham qo'llanadi.
+ */
+export function recordKind(records) {
   if (records.some((r) => r?.state)) return 'punches'
-  if (records.some((r) => Array.isArray(r?.sessions))) return 'sessions'
+  if (!records.length || records.some((r) => Array.isArray(r?.sessions))) return 'sessions'
   return 'legacy'
+}
+
+/**
+ * Minimal smena: juftliklar yig'indisi `minShift` daqiqadan qisqa kun hisoblanmaydi (izoh qoladi).
+ * Qo'lda tuzatilgan kunga tegilmaydi.
+ */
+function enforceMinShift(s, minShift) {
+  if (!s.sessions || s.inMin == null || minShift <= 0) return s
+  if (s.issues.some((i) => i.type === DAY_ISSUE.MANUAL)) return s
+  const worked = s.sessions.reduce((sum, x) => sum + (x.out - x.in), 0)
+  if (worked >= minShift) return s
+  return {
+    ...s, sessions: [], inMin: null, outMin: null,
+    issues: [...s.issues, { type: DAY_ISSUE.SHORT, at: s.inMin, last: s.outMin, minutes: worked }],
+  }
+}
+
+/** Qo'lda tuzatilgan kunlar ({date, sessions}) shu kun smenasini almashtiradi */
+function applyDayOverrides(shifts, overrides) {
+  if (!overrides?.length) return shifts
+  const byDate = new Map(overrides.map((o) => [o.date, o]))
+  const kept = shifts.filter((s) => !byDate.has(s.date))
+  const added = [...byDate.values()].map((o) => ({
+    date: o.date,
+    dayOfWeek: WEEKDAY_SHORT_UZ[weekdayOfDate(o.date)],
+    sessions: Array.isArray(o.sessions) ? o.sessions : [],
+    issues: [{ type: DAY_ISSUE.MANUAL, at: null, ...(o.note ? { note: o.note } : {}) }],
+  }))
+  return finalizeShifts([...kept, ...added])
 }
 
 /** Kunlik qatorlardagi izohlar soni (UI ogohlantirishlari uchun) */
@@ -264,9 +316,10 @@ function listPoints(items, max = 8) {
  * Bitta ishchi uchun oylikni hisoblaydi.
  * @returns {{ summary: object, days: Array }}
  */
-export function calcEmployeeSalary({ employee, records = [], settings, advances = [], month }) {
+export function calcEmployeeSalary({ employee, records = [], settings, advances = [], month, dayOverrides = null }) {
   // Har bir ishchi uchun: work_days va override sozlamalar bo'lsa ular,
   // aks holda global sozlamalar ishlatiladi.
+  // dayOverrides — qo'lda tuzatilgan kunlar [{date, sessions}] (xom/juftlik rejimi): shu kun smenasini almashtiradi
   const kind = recordKind(records)
   // Sutkalik smena (24 soat): faqat xom punchlar/juftliklar rejimida; dam olish kuni, overtime va kelmagan kun jarimasi yo'q
   const duty = !!employee.duty_24h && kind !== 'legacy'
@@ -281,12 +334,16 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
 
   const workStart = timeToMinutes(employee.work_start) ?? 480
   const workEnd = duty ? workStart : (timeToMinutes(employee.work_end) ?? 1020) // sutkalik: tugash = boshlanish + 24 soat
-  // Xom punchlar/juftliklar rejimida tushlik ayrilmaydi (haqiqiy ishlangan vaqt hisoblanadi)
-  const lunch = kind === 'legacy' ? Number(employee.lunch_minutes ?? 60) : 0
+  const lunchMinutes = Number(employee.lunch_minutes ?? 60) || 0
+  // Xom punchlar/juftliklar rejimida ishlangan vaqtdan tushlik ayrilmaydi (haqiqiy ishlangan vaqt hisoblanadi)
+  const lunch = kind === 'legacy' ? lunchMinutes : 0
   // Tungi smena: tugash boshlanishdan kichik bo'lsa (masalan 22:00-06:00) — keyingi kunga o'tadi
   const workEndAdj = workEnd > workStart ? workEnd : workEnd + 1440
+  // Overtime chegarasi — ishlangan vaqt bilan bir xil asosda (juftliklarda tushliksiz)
   const scheduledMinutes = Math.max(0, workEndAdj - workStart - lunch)
-  const scheduledHours = scheduledMinutes / 60
+  // Soatlik stavka (overtime/dam olish kuni) uchun jadval soatlari — har doim tushlik ayrilgan
+  const scheduledHours = Math.max(0, workEndAdj - workStart - lunchMinutes) / 60
+  const minShift = Math.max(0, numOr(settings.min_shift_minutes, DEFAULT_MIN_SHIFT))
 
   // Bayram kunlari — jarima qilinmaydi (haq to'lanadi), dam kuni kabi ishlanadi
   const holidaySet = new Set(settings.holidays || [])
@@ -296,7 +353,9 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   const allShifts = kind === 'punches'
     ? buildShiftsFromPunches(records, { workStart, workEnd, duty24: duty, free })
     : kind === 'sessions' ? shiftsFromSessions(records) : buildShifts(records, { workStart, workEnd })
-  const shifts = allShifts.filter((s) => s.date.startsWith(`${month}-`))
+  const shifts = applyDayOverrides(allShifts, dayOverrides)
+    .filter((s) => s.date.startsWith(`${month}-`))
+    .map((s) => enforceMinShift(s, minShift))
 
   // --- Kelmagan kunlar (kalendar bo'yicha, ish kunlari) ---
   const shiftByDate = new Map(shifts.map((s) => [s.date, s]))
@@ -400,6 +459,10 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   const weekendHours = round2(weekendMinutes / 60)
   const totalHours = round2((regularMinutes + overtimeMinutes + weekendMinutes) / 60)
 
+  // Sutkalik / ikki xil smena: kutilgandan ortiq smena to'lanmaydi (belgilangan oylikdan oshmaydi)
+  const paidShifts = shiftBased ? Math.min(workingDaysPresent, expected) : workingDaysPresent
+  const extraShifts = workingDaysPresent - paidShifts
+
   const advanceTotal = advances.reduce((s, a) => s + (Number(a.amount) || 0), 0)
   const penalties = round(totalLate * penaltyPerMin)
 
@@ -429,7 +492,7 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
       dailyRate = expected > 0 ? baseSalary / expected : 0
     }
     const hourlyEquiv = scheduledHours > 0 ? dailyRate / scheduledHours : 0
-    calculatedSalary = round(dailyRate * workingDaysPresent)
+    calculatedSalary = round(dailyRate * paidShifts)
     absenceDeduction = round(dailyRate * absentDates.length)
     overtimePay = round((overtimeMinutes / 60) * hourlyEquiv * otMult)
     weekendPay = round((weekendMinutes / 60) * hourlyEquiv * weMult)
@@ -468,6 +531,9 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   }
   if (duty) notes.unshift(`Sutkalik smena: ${workingDaysPresent} sutka ishladi (kutilgan ${expected})`)
   if (free) notes.unshift(`Ikki xil smena: ${workingDaysPresent} smena ishladi (kutilgan ${expected})`)
+  if (extraShifts > 0 && employee.calc_type !== 'hourly') {
+    notes.push(`${extraShifts} ta ortiqcha smena to'lanmadi (kutilgan ${expected}, oylik belgilangandan oshmaydi)`)
+  }
   if (kind !== 'legacy') {
     const by = (type) => days.flatMap((d) => (d.issues || []).filter((i) => i.type === type).map((i) => ({ d, i })))
     const at = ({ d, i }) => `${formatDateShort(d.date)}${i.at != null ? ` ${clock(i.at)}${i.last != null && i.last !== i.at ? `–${clock(i.last)}` : ''}` : ''}`
@@ -482,7 +548,7 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
     const manual = by(DAY_ISSUE.MANUAL)
     if (manual.length) notes.push(`Qo'lda tuzatilgan kunlar: ${listPoints(manual.map(at))}`)
     const short = by(DAY_ISSUE.SHORT)
-    if (short.length) notes.push(`1 daqiqadan qisqa juftlik hisoblanmadi: ${listPoints(short.map(at))}`)
+    if (short.length) notes.push(`${minShift} daqiqadan qisqa smena — kun hisoblanmadi: ${listPoints(short.map(at))}`)
   }
   if (notes.length === 0) {
     notes.push('Farq yo\'q — belgilangan oylik to\'liq hisoblandi')
@@ -525,6 +591,7 @@ export function dayIssueSummary(days, statefulDates = []) {
     out.push({ type: DAY_ISSUE.ONLY_NONE, count: c.onlyNone, text: `${c.onlyNone} ta xodim-kun faqat «Нет» punchlardan iborat — kelmagan hisoblandi.${range}` })
   }
   if (c.orphanOut > 0) out.push({ type: DAY_ISSUE.ORPHAN_OUT, count: c.orphanOut, text: `${c.orphanOut} ta Уход oldidan Приход yo'q — hisoblanmadi.` })
+  if (c.short > 0) out.push({ type: DAY_ISSUE.SHORT, count: c.short, text: `${c.short} ta juda qisqa smena — kun hisoblanmadi.` })
   if (c.orphanBreak > 0) out.push({ type: DAY_ISSUE.ORPHAN_BREAK, count: c.orphanBreak, text: `${c.orphanBreak} ta tanaffus punchi juftlanmadi — tanaffus ayrilmadi.` })
   return out
 }

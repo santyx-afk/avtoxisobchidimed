@@ -73,14 +73,17 @@ function describeError(e) {
   return map[e.code] || e.message || String(e)
 }
 
+// Renderer o'qiy/yoza oladigan fayllar: asosiy baza va oy xom punchlari
+const STORE_NAME_RE = /^(db|punches-\d{4}-\d{2})$/
+
 function registerIpc() {
   ipcMain.on('store:read', (e, name) => {
-    e.returnValue = name === 'db' ? store.read('db') : null
+    e.returnValue = STORE_NAME_RE.test(String(name)) ? store.read(name) : null
   })
   ipcMain.on('store:write', (e, name, text) => {
     try {
-      if (name !== 'db') throw new Error('Noma\'lum ombor')
-      store.write('db', text)
+      if (!STORE_NAME_RE.test(String(name))) throw new Error('Noma\'lum ombor')
+      store.write(name, text)
       e.returnValue = { ok: true }
     } catch (err) {
       e.returnValue = { ok: false, error: err.message }

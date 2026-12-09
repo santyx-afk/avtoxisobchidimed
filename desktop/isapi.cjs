@@ -189,21 +189,32 @@ function buildRawHtml(records) {
     + rows.join('\n') + '\n</table></body></html>'
 }
 
+const DUP_WINDOW_SEC = 60
+const stampSec = (stamp) => Date.parse(`${stamp.replace(' ', 'T')}Z`) / 1000
+
+/**
+ * Takrorlarni olib tashlaydi: bir xodim, bir xil holat, 60 soniya ichidagi hodisalar — bitta bosish
+ * (sahifa chegarasida takrorlangan hodisa ham, terminal bitta bosishni ikki yozuv qilgani ham).
+ * Natija xodim va vaqt bo'yicha tartiblangan.
+ */
+function dedupeRecords(list) {
+  const sorted = [...list].sort((a, b) => (a.pid + a.stamp < b.pid + b.stamp ? -1 : a.pid + a.stamp > b.pid + b.stamp ? 1 : 0))
+  const lastKept = new Map()
+  return sorted.filter((r) => {
+    const key = `${r.pid}|${r.name}|${r.state}`
+    const sec = stampSec(r.stamp)
+    const prev = lastKept.get(key)
+    if (prev != null && sec - prev <= DUP_WINDOW_SEC) return false
+    lastKept.set(key, sec)
+    return true
+  })
+}
+
 /** Oy uchun terminaldan hodisalarni olib, sayt o'qiy oladigan HTML hisobot qaytaradi */
 async function fetchMonthReport(cfg, month, opts = {}) {
   const { start, end } = monthRange(month, cfg.timezone || '+05:00')
   const events = await fetchEvents(cfg, start, end, opts)
-  const seen = new Set()
-  const records = []
-  for (const ev of events) {
-    const rec = eventToRecord(ev)
-    if (!rec) continue
-    const key = `${rec.pid}|${rec.name}|${rec.stamp}|${rec.state}`
-    if (seen.has(key)) continue // sahifa chegarasida takrorlangan hodisa
-    seen.add(key)
-    records.push(rec)
-  }
-  records.sort((a, b) => (a.pid + a.stamp < b.pid + b.stamp ? -1 : a.pid + a.stamp > b.pid + b.stamp ? 1 : 0))
+  const records = dedupeRecords(events.map(eventToRecord).filter(Boolean))
   const stateful = records.filter((r) => r.state !== NONE_RU).length
   return {
     html: buildRawHtml(records),
@@ -232,5 +243,5 @@ async function testConnection(cfg) {
 module.exports = {
   STATUS_RU, NONE_RU, RAW_HEADER,
   parseChallenge, digestHeader, createClient, monthRange,
-  fetchEvents, eventToRecord, buildRawHtml, fetchMonthReport, testConnection,
+  fetchEvents, eventToRecord, dedupeRecords, buildRawHtml, fetchMonthReport, testConnection,
 }

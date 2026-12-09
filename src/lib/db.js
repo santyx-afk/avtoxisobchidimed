@@ -36,6 +36,8 @@ export const deleteReport = impl.deleteReport
 
 export const getAttendanceByReport = impl.getAttendanceByReport
 export const saveMonthReport = impl.saveMonthReport
+export const saveRawPunches = impl.saveRawPunches
+export const getRawPunches = impl.getRawPunches
 
 export const getCalculationsByReport = impl.getCalculationsByReport
 export const getCalculationsByMonth = impl.getCalculationsByMonth

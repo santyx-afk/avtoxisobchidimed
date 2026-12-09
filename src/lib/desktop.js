@@ -10,6 +10,9 @@ export const desktopStorage = {
     const res = api().store.write('db', text)
     if (res && res.ok === false) throw new Error(res.error || 'Diskka yozib bo\'lmadi')
   },
+  // qo'shimcha fayllar (oy xom punchlari: punches-YYYY-MM) — db.json dan alohida
+  readFile: (name) => api().store.read(name),
+  writeFile: (name, text) => api().store.write(name, text),
 }
 
 export const desktopAuth = {
