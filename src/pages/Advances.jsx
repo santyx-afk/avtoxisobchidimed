@@ -49,7 +49,8 @@ export default function Advances() {
     // Shu oy uchun hisob bo'lsa — qayta hisoblaymiz (avans oylikka ta'sir qiladi)
     setRecalcing(true)
     try {
-      await recalculateMonth(m)
+      const res = await recalculateMonth(m)
+      if (res?.warnings?.length) window.alert(res.warnings.join('\n'))
     } finally {
       setRecalcing(false)
     }

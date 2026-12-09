@@ -2,6 +2,7 @@
 import { parseIvmsHtml, normalizeName } from './ivmsParser'
 import { calcEmployeeSalary } from './salaryCalc'
 import { dayText, sessionsText } from './dayEdit'
+import { TERM_KEYS, SNAPSHOT_DEFAULTS, termsForMonth, hasPay } from './termsHistory'
 import { IVMS_FORMAT, DAY_ISSUE } from './constants'
 import { isMonthLocked, assertMonthUnlocked } from './monthLock'
 import * as db from './db'
@@ -10,11 +11,6 @@ const pidOf = (v) => String(v ?? '').trim()
 
 // Hisob paytidagi shartlar nusxasi (snapshot): keyinroq oylik yoki sozlama o'zgarsa ham
 // o'tgan oy qayta hisoblanganda shu shartlar bilan qoladi
-const TERM_KEYS = [
-  'calc_type', 'monthly_salary', 'hourly_rate', 'daily_rate', 'work_start', 'work_end', 'lunch_minutes',
-  'work_days', 'grace_period_min', 'late_penalty_per_min', 'overtime_multiplier', 'weekend_multiplier',
-  'duty_24h', 'duty_days', 'two_shifts',
-]
 const SETTING_KEYS = [
   'late_penalty_per_min', 'grace_period_min', 'overtime_multiplier', 'weekend_multiplier', 'weekend_days', 'holidays',
   'min_shift_minutes',
@@ -124,7 +120,9 @@ export async function loadDayOverrides(month) {
  * faqat avanslar yangilanadi. useCurrent=true («Qayta hisoblash» tugmasi) — ishchilarning
  * hozirgi oyligi/jadvali va hozirgi sozlamalar qo'llanadi.
  * dayOverrides — qo'lda tuzatilgan kunlar: [{ employeeId, date, sessions: [{in, out}] }] (xom format oylari).
- * @returns {boolean} report topilib qayta hisoblandimi
+ * Shartlar: useCurrent — o'sha oyda amalda bo'lgan shartlar (oylik o'zgarish tarixi, 34-band); aks holda snapshot,
+ * snapshot'da yo'q maydon — xavfsiz standart (8-band), hozirgi kartochkadan emas.
+ * @returns {false | { ok: true, warnings: string[] }} report topilib qayta hisoblandimi + ogohlantirishlar
  */
 export async function recalculateMonth(month, { useCurrent = false, dayOverrides = null, actor = null } = {}) {
   if (await isMonthLocked(month)) return false // qulflangan oy — o'zgartirilmaydi
@@ -173,12 +171,16 @@ export async function recalculateMonth(month, { useCurrent = false, dayOverrides
 
   const summaries = []
   const dayRows = []
+  const noPay = [] // hisob paytida oyligi kiritilmagan (snapshot'da 0/bo'sh) xodimlar
   for (const employee of employees) {
     const prev = prevByEmp.get(employee.id)
+    if (prev?.employee_snapshot && !hasPay(prev.employee_snapshot) && employee.calc_type !== 'hourly') noPay.push(employee.name)
     const overrides = overridesByEmp.get(employee.id) || null
     // Faylda yozuvi bor yoki avval hisoblangan (faylda yo'q, "kelmagan") ishchilar
     if (!byEmp.has(employee.id) && !prev && !overrides) continue
-    const emp = !useCurrent && prev?.employee_snapshot ? { ...employee, ...prev.employee_snapshot } : employee
+    const emp = !useCurrent && prev?.employee_snapshot
+      ? { ...employee, ...SNAPSHOT_DEFAULTS, ...prev.employee_snapshot }
+      : termsForMonth(employee, month)
     const { summary, days } = calcEmployeeSalary({
       employee: emp,
       records: byEmp.get(employee.id) || [],
@@ -197,7 +199,14 @@ export async function recalculateMonth(month, { useCurrent = false, dayOverrides
   await db.replaceCalculationsForReport(
     report.id, summaries, useSnapshot ? null : settingsTerms(settings), sessionMode ? dayRows : null,
   )
-  return true
+  const warnings = []
+  if (noPay.length) {
+    const list = noPay.length > 6 ? `${noPay.slice(0, 6).join(', ')} va yana ${noPay.length - 6}` : noPay.join(', ')
+    warnings.push(useCurrent
+      ? `${noPay.length} ta xodimda hisob paytida oylik kiritilmagan edi (${list}) — endi amaldagi oylik qo'llandi, tekshiring.`
+      : `${noPay.length} ta xodimda hisob paytida oylik kiritilmagan (${list}) — oylik 0 chiqdi. «Qayta hisoblash» tugmasini bosing.`)
+  }
+  return { ok: true, warnings }
 }
 
 /**
@@ -274,7 +283,8 @@ export function computeReport({ records, month, employees, settings, advancesByE
   const results = []
   const allDays = []
   const allSummaries = []
-  for (const employee of activeEmployees) {
+  for (const card of activeEmployees) {
+    const employee = termsForMonth(card, month) // o'sha oyda amalda bo'lgan shartlar
     const empRecords = byEmployee.get(employee.id) || []
     const advances = advancesByEmployee.get(employee.id) || []
     const { summary, days } = calcEmployeeSalary({
