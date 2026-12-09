@@ -14,7 +14,10 @@ import { formatSom, formatSigned, formatMonth, formatDateTime, formatDate } from
 import { CALC_TYPE_LABEL, REPORT_SOURCE_LABEL, IVMS_FORMAT_LABEL } from '../lib/constants'
 import {
   processIvmsFile, computeReport, saveReport, recalculateMonth, loadAdvancesByEmployee, rememberPersonIds,
+  saveDayFixes, loadDayOverrides,
 } from '../lib/runCalculation'
+import { countProblemDays } from '../lib/dayEdit'
+import { useAuth } from '../lib/auth'
 import { loadMonthView } from '../lib/reportView'
 import { readReportFile } from '../lib/readReportFile'
 import { isMonthLocked, setMonthLocked } from '../lib/monthLock'
@@ -31,6 +34,7 @@ function parseSchedule(schedule) {
 }
 
 export default function Calculate() {
+  const { user } = useAuth()
   const [loading, setLoading] = useState(true)
   const [reports, setReports] = useState([])
   const [view, setView] = useState(null)
@@ -75,19 +79,19 @@ export default function Calculate() {
     }
   }
 
-  // Kunni qo'lda tuzatish (xom format): juftliklar almashtiriladi, oy saqlangan juftliklardan qayta hisoblanadi
-  async function handleSaveDay(employeeId, editedDate, parsed) {
+  // Kunlarni qo'lda tuzatish (xom format): tuzatishlar day_overrides ga yoziladi (qayta olishda ham saqlanadi),
+  // oy qayta hisoblanadi, audit logga yoziladi
+  async function handleSaveDays(employee, fixes) {
     if (locked) throw new Error(`${view.month} oyi qulflangan. Tuzatish uchun avval oyni oching.`)
-    // smena kirish sanasiga yoziladi; boshqa qatordan tuzatilgan bo'lsa, o'sha qator bo'shatiladi
-    const target = parsed.date || editedDate
-    const dayOverrides = [{ employeeId, date: target, sessions: parsed.sessions }]
-    if (editedDate && editedDate !== target) dayOverrides.push({ employeeId, date: editedDate, sessions: [] })
-    await recalculateMonth(view.month, { dayOverrides })
+    await saveDayFixes(view.month, fixes.map((f) => ({ ...f, employeeId: employee.id, employeeName: employee.name })), {
+      actor: user?.nickname || user?.email || null,
+    })
     const next = await loadMonthView(view.month)
     setView(next)
-    const r = next.results.find((x) => x.employee.id === employeeId)
-    if (r) setDetail({ employee: r.employee, summary: r.summary, days: next.daysByEmp.get(employeeId) || [] })
-    setAddedMsg(`${formatDate(target)} kuni tuzatildi va oylik qayta hisoblandi.`)
+    const r = next.results.find((x) => x.employee.id === employee.id)
+    if (r) setDetail({ employee: r.employee, summary: r.summary, days: next.daysByEmp.get(employee.id) || [] })
+    const what = fixes.length === 1 ? `${formatDate(fixes[0].date)} kuni` : `${fixes.length} ta kun`
+    setAddedMsg(`${employee.name}: ${what} ${fixes[0].remove ? 'tuzatishi bekor qilindi' : 'tuzatildi'}, oylik qayta hisoblandi.`)
   }
 
   async function refresh(month) {
@@ -184,11 +188,11 @@ export default function Calculate() {
       await db.createEmployeesBulk(payloads)
 
       // Endi ismlar mos keladi — qayta hisoblaymiz
-      const [employees, st, advancesByEmployee] = await Promise.all([
-        db.listEmployees(), db.getSettings(), loadAdvancesByEmployee(view.month),
+      const [employees, st, advancesByEmployee, dayOverrides] = await Promise.all([
+        db.listEmployees(), db.getSettings(), loadAdvancesByEmployee(view.month), loadDayOverrides(view.month),
       ])
       const computed = computeReport({
-        records: view.parsedRecords, month: view.month, employees, settings: st, advancesByEmployee,
+        records: view.parsedRecords, month: view.month, employees, settings: st, advancesByEmployee, dayOverrides,
       })
       const report = await saveReport({
         month: view.month,
@@ -238,6 +242,7 @@ export default function Calculate() {
   }
 
   if (loading) return <PageLoader />
+  const problemsOf = (r) => countProblemDays(view?.daysByEmp?.get(r.employee.id))
 
   const columns = [
     {
@@ -262,6 +267,13 @@ export default function Calculate() {
           {formatSigned(r.summary.difference)}
         </span>
       ) },
+    { key: 'problems', header: 'Muammoli kun', align: 'center', sortValue: (r) => problemsOf(r),
+      render: (r) => {
+        const n = problemsOf(r)
+        return n > 0
+          ? <span className="badge-amber" title="Ketaman bosilmagan, Приход'siz Уход, faqat «Нет», qisqa smena — «Kun qo'shish»/tuzatish bilan to'g'rilang"><AlertTriangle className="h-3 w-3" /> {n}</span>
+          : <span className="text-slate-300">—</span>
+      } },
     { key: 'late', header: 'Kech', align: 'center', sortValue: (r) => r.summary.total_late_minutes,
       render: (r) => r.summary.late_count > 0 ? <span className="badge-amber">{r.summary.late_count} kun</span> : <span className="text-slate-300">—</span> },
     { key: 'actions', header: '', sortable: false, align: 'right',
@@ -459,7 +471,7 @@ export default function Calculate() {
         days={detail?.days || []}
         month={view?.month}
         editable={view?.fileInfo?.format === 'raw_records' && !locked}
-        onSaveDay={detail ? (date, parsed) => handleSaveDay(detail.employee.id, date, parsed) : undefined}
+        onSaveDays={detail ? (fixes) => handleSaveDays(detail.employee, fixes) : undefined}
       />
     </div>
   )

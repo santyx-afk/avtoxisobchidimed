@@ -74,7 +74,7 @@ export default function DeviceFetch({ existingMonths = [], busy, onFetched, onEr
         onClose={() => setConfirm(false)}
         onConfirm={run}
         title="Oyni qayta olish"
-        message={`${formatMonth(month)} oyi allaqachon hisoblangan. Terminaldan qayta olsangiz, hisobot yangilanadi va shu oydagi qo'lda tuzatishlar yo'qoladi. Davom etasizmi?`}
+        message={`${formatMonth(month)} oyi allaqachon hisoblangan. Terminaldan qayta olsangiz, hisobot yangilanadi; qo'lda tuzatilgan kunlar saqlanib, qayta qo'llanadi. Davom etasizmi?`}
         confirmText="Ha, qayta olish"
         danger={false}
       />

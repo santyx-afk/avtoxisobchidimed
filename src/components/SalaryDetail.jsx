@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
-import { Printer, Pencil, Plus, Loader2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Printer, Pencil, Plus, Loader2, AlertTriangle } from 'lucide-react'
 import { Modal } from './ui'
 import DataTable from './DataTable'
 import { formatSom, formatSigned, shortTime, minutesToHm, minutesToHours } from '../lib/format'
-import { parseShiftInput, editPairFor } from '../lib/dayEdit'
+import {
+  parseTimeShift, timePairFor, scheduleOf, isProblemDay, countProblemDays, nextProblemDate,
+} from '../lib/dayEdit'
 import { CALC_TYPE_LABEL, DAY_ISSUE_LABEL } from '../lib/constants'
 import { printPayslip } from '../lib/payslip'
 
@@ -11,47 +13,94 @@ const hm = (min) => `${String(Math.floor((min % 1440) / 60)).padStart(2, '0')}:$
 /** Juftliklar: "08:02–13:10, 14:00–18:05" */
 export const formatSessions = (sessions) => (sessions || []).map((x) => `${hm(x.in)}–${hm(x.out)}${x.out >= 1440 ? ' (+1 kun)' : ''}`).join(', ')
 
-/** Bitta ishchining oylik natijasi: farq sabablari + kunlik breakdown */
 /**
- * editable + onSaveDay(tahrirlangan sana, {date, sessions}) berilsa (xom format oyi), smenani qo'lda
- * tuzatish mumkin: kirish va chiqish sana + soat bilan (chiqish ertasi kuni bo'lishi mumkin).
+ * Bitta ishchining oylik natijasi: farq sabablari + kunlik breakdown.
+ * editable + onSaveDays(fixes) berilsa (xom format oyi), kunlar qo'lda tuzatiladi: faqat soat bilan
+ * (sana qatordan; chiqish kirishdan oldin bo'lsa — ertasi kun), tez tugmalar, bir nechta kunni birdan.
+ * fixes: [{ date, sessions, note } | { date, remove: true }]
  */
-export default function SalaryDetail({ open, onClose, employee, summary, days = [], month, editable = false, onSaveDay, startEditDate = null }) {
-  const [editing, setEditing] = useState(null) // { date, in, out, isNew }
+export default function SalaryDetail({ open, onClose, employee, summary, days = [], month, editable = false, onSaveDays, startEditDate = null }) {
+  const [editing, setEditing] = useState(null) // { dates: [..], in: 'HH:MM', out: 'HH:MM', note, isNew, manual }
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [onlyProblems, setOnlyProblems] = useState(false)
+  const [selected, setSelected] = useState(() => new Set()) // ommaviy tuzatish uchun belgilangan sanalar
+  const pendingNext = useRef(null) // saqlangach shu sanadan keyingi muammoli kunga o'tiladi (yangi kunlar kelganda)
+  const canEdit = editable && !!onSaveDays
+  const sched = scheduleOf(employee)
+
+  const openEdit = (dates, { isNew = false } = {}) => {
+    const d = dates.length === 1 ? days.find((x) => x.date === dates[0]) : null
+    setError('')
+    setEditing({
+      dates, isNew, note: '',
+      manual: !!d && (d.issues || []).some((i) => i.type === 'manual'),
+      ...(d ? timePairFor(d) : { in: '', out: '' }),
+    })
+  }
   // Muammolar ro'yxatidan kelgan bo'lsa — shu kun tuzatish oynasi darrov ochiladi
   useEffect(() => {
-    if (!open || !editable || !startEditDate) return
-    const d = days.find((x) => x.date === startEditDate)
-    setError('')
-    setEditing({ date: startEditDate, ...editPairFor(d || { date: startEditDate }) })
+    if (!open || !canEdit || !startEditDate) return
+    openEdit([startEditDate])
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, startEditDate, editable])
+  }, [open, startEditDate, canEdit])
+  // Saqlangach (yangi kunlar kelganda) — keyingi muammoli kunga o'tish
+  useEffect(() => {
+    const after = pendingNext.current
+    if (!after) return
+    pendingNext.current = null
+    const next = nextProblemDate(days, after)
+    if (next) openEdit([next])
+    else setEditing(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days])
+  useEffect(() => { if (!open) { setSelected(new Set()); setEditing(null); setOnlyProblems(false) } }, [open])
   if (!summary) return null
 
-  const startEdit = (d) => {
-    setError('')
-    setEditing({ date: d.date, ...editPairFor(d) })
-  }
   const startNew = () => {
     setError('')
-    setEditing({ date: '', in: '', out: '', isNew: true })
+    setEditing({ dates: [], isNew: true, newDate: '', in: sched.start, out: sched.end, note: '', manual: false })
   }
-  async function save() {
+  const toggleSel = (date) => setSelected((prev) => {
+    const next = new Set(prev)
+    if (next.has(date)) next.delete(date)
+    else next.add(date)
+    return next
+  })
+  const quick = (patch) => setEditing((e) => ({ ...e, ...patch }))
+
+  async function save({ remove = false } = {}) {
     try {
-      const parsed = parseShiftInput(editing)
-      if (editing.isNew && !parsed.date) throw new Error('Kirish sanasi va soatini kiriting')
-      if (parsed.date && !parsed.date.startsWith(`${month}-`)) throw new Error(`Kirish sanasi ${month} oyi ichida bo'lishi kerak`)
+      const dates = editing.isNew ? [editing.newDate] : editing.dates
+      if (!dates.length || !dates[0]) throw new Error('Sanani tanlang')
+      const fixes = dates.map((date) => {
+        if (!date.startsWith(`${month}-`)) throw new Error(`Sana ${month} oyi ichida bo'lishi kerak`)
+        if (remove) return { date, remove: true }
+        const parsed = parseTimeShift({ date, in: editing.in, out: editing.out })
+        return { date, sessions: parsed.sessions, note: editing.note }
+      })
       setSaving(true)
-      await onSaveDay(editing.isNew ? parsed.date : editing.date, parsed)
-      setEditing(null)
+      const wantNext = !editing.isNew && dates.length === 1
+      pendingNext.current = wantNext ? dates[0] : null
+      await onSaveDays(fixes)
+      setSelected(new Set())
+      if (!wantNext) setEditing(null) // bitta kun: yangi kunlar kelganda keyingi muammoli kun ochiladi
     } catch (err) {
+      pendingNext.current = null
       setError(err.message || 'Saqlashda xatolik')
     } finally {
       setSaving(false)
     }
   }
+  const nextDayHint = (() => {
+    try {
+      return editing && editing.in && editing.out && parseTimeShift({ date: '2000-01-01', in: editing.in, out: editing.out }).nextDay
+    } catch (e) {
+      return false
+    }
+  })()
+  const problemCount = countProblemDays(days)
+  const shownDays = onlyProblems ? days.filter(isProblemDay) : days
 
   const chips = [
     ['Asos (belgilangan)', formatSom(summary.base_salary), 'slate'],
@@ -78,7 +127,7 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
         <div>
           <span className="tabular">{formatSessions(d.sessions) || '—'}</span>
           {(d.issues || []).map((i, k) => (
-            <span key={k} className="badge-amber ml-1">{DAY_ISSUE_LABEL[i.type] || i.type}{i.at != null ? ` ${hm(i.at)}${i.type === 'only_none' && i.last != null ? `–${hm(i.last)}` : ''}` : ''}</span>
+            <span key={k} className="badge-amber ml-1">{DAY_ISSUE_LABEL[i.type] || i.type}{i.at != null ? ` ${hm(i.at)}${(i.type === 'only_none' || i.type === 'short') && i.last != null ? `–${hm(i.last)}` : ''}` : ''}</span>
           ))}
         </div>
       ),
@@ -88,11 +137,18 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
     { key: 'overtime_minutes', header: 'Overtime', align: 'right', render: (d) => (d.overtime_minutes > 0 ? <span className="tabular text-emerald-500">{minutesToHm(d.overtime_minutes)}</span> : <span className="text-slate-300">—</span>) },
   ]
 
-  if (editable && onSaveDay) {
+  if (canEdit) {
+    dayColumns.unshift({
+      key: 'sel', header: '', sortable: false,
+      render: (d) => (
+        <input type="checkbox" className="h-4 w-4 align-middle" checked={selected.has(d.date)} title="Ommaviy tuzatish uchun belgilash"
+          onClick={(e) => e.stopPropagation()} onChange={() => toggleSel(d.date)} />
+      ),
+    })
     dayColumns.push({
       key: 'edit', header: '', sortable: false, align: 'right',
       render: (d) => (
-        <button className="btn-ghost p-1.5" title="Kunni tuzatish" onClick={(e) => { e.stopPropagation(); startEdit(d) }}>
+        <button className="btn-ghost p-1.5" title="Kunni tuzatish" onClick={(e) => { e.stopPropagation(); openEdit([d.date]) }}>
           <Pencil className="h-4 w-4" />
         </button>
       ),
@@ -163,46 +219,93 @@ export default function SalaryDetail({ open, onClose, employee, summary, days = 
         {editing && (
           <div className="space-y-3 rounded-2xl border border-brand-200 bg-brand-50/50 p-4 dark:border-brand-500/30 dark:bg-brand-500/10">
             <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-              {editing.isNew ? "Kun qo'shish" : `Kunni tuzatish: ${editing.date}`}
+              {editing.isNew ? "Kun qo'shish"
+                : editing.dates.length > 1 ? `${editing.dates.length} ta kunni tuzatish: ${editing.dates.map((d) => d.slice(8)).join(', ')}`
+                : `Kunni tuzatish: ${editing.dates[0]}`}
             </h3>
+            {!editing.isNew && editing.dates.length === 1 && (() => {
+              const d = days.find((x) => x.date === editing.dates[0])
+              const issues = (d?.issues || []).filter((i) => i.type !== 'manual')
+              return issues.length > 0 && (
+                <p className="text-xs text-amber-700 dark:text-amber-300">
+                  {issues.map((i) => `${DAY_ISSUE_LABEL[i.type] || i.type}${i.at != null ? ` ${hm(i.at)}` : ''}${i.last != null && i.last !== i.at ? `–${hm(i.last)}` : ''}`).join(' · ')}
+                </p>
+              )
+            })()}
             <p className="text-xs text-slate-500">
-              Smena — birinchi kirish (Приход) dan oxirgi chiqish (Уход) gacha. Sana va soatni kiriting; chiqish ertasi kuni bo'lsa, chiqish sanasini ham o'zgartiring
-              (masalan Приход 10.09 17:00, Уход 11.09 08:20 — smena 10.09 ga yoziladi). Ikkalasini bo'sh qoldirsangiz, kun «kelmagan» bo'ladi.
+              Faqat soatni kiriting (sana qatordan olinadi). Chiqish kirishdan oldin bo'lsa — ertasi kun hisoblanadi.
+              Ikkalasi bo'sh — kun «kelmagan». Jadval: {sched.start}–{sched.end}.
             </p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-secondary btn-sm" onClick={() => quick({ in: sched.start })}>Kirish = jadval boshi</button>
+              <button type="button" className="btn-secondary btn-sm" onClick={() => quick({ out: sched.end })}>Chiqish = jadval tugashi</button>
+              <button type="button" className="btn-secondary btn-sm" onClick={() => quick({ in: sched.start, out: sched.end })}>To'liq kun (jadval bo'yicha)</button>
+              <button type="button" className="btn-secondary btn-sm" onClick={() => quick({ in: '', out: '' })}>Kelmagan</button>
+            </div>
             <div className="flex flex-wrap items-end gap-3">
+              {editing.isNew && (
+                <label className="text-xs text-slate-500">Sana
+                  <input type="date" className="input tabular mt-1 block" min={`${month}-01`} max={`${month}-31`} value={editing.newDate} onChange={(e) => quick({ newDate: e.target.value })} />
+                </label>
+              )}
               <label className="text-xs text-slate-500">Kirish
-                <input type="datetime-local" className="input tabular mt-1 block" value={editing.in} onChange={(e) => setEditing({ ...editing, in: e.target.value })} />
+                <input type="time" className="input tabular mt-1 block" value={editing.in} onChange={(e) => quick({ in: e.target.value })} />
               </label>
-              <label className="text-xs text-slate-500">Chiqish
-                <input type="datetime-local" className="input tabular mt-1 block" value={editing.out} onChange={(e) => setEditing({ ...editing, out: e.target.value })} />
+              <label className="text-xs text-slate-500">Chiqish{nextDayHint && <span className="ml-1 text-brand-600">(ertasi kun)</span>}
+                <input type="time" className="input tabular mt-1 block" value={editing.out} onChange={(e) => quick({ out: e.target.value })} />
+              </label>
+              <label className="min-w-[12rem] flex-1 text-xs text-slate-500">Izoh (ixtiyoriy)
+                <input type="text" className="input mt-1 block w-full" maxLength={300} value={editing.note} onChange={(e) => quick({ note: e.target.value })} placeholder="masalan: chiqishni unutgan" />
               </label>
             </div>
             {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
             <div className="flex flex-wrap gap-2">
-              <button className="btn-primary btn-sm" onClick={save} disabled={saving}>
+              <button className="btn-primary btn-sm" onClick={() => save()} disabled={saving}>
                 {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Saqlash va qayta hisoblash
               </button>
-              <button className="btn-secondary btn-sm" onClick={() => setEditing(null)} disabled={saving}>Bekor qilish</button>
+              {editing.manual && (
+                <button className="btn-secondary btn-sm" onClick={() => save({ remove: true })} disabled={saving} title="Kun terminal ma'lumotiga qaytadi">
+                  Tuzatishni bekor qilish
+                </button>
+              )}
+              <button className="btn-secondary btn-sm" onClick={() => setEditing(null)} disabled={saving}>Yopish</button>
             </div>
           </div>
         )}
 
         {/* Kunlik breakdown */}
-        {editable && onSaveDay && !editing && (
-          <button className="btn-secondary btn-sm" onClick={startNew}><Plus className="h-3.5 w-3.5" /> Kun qo'shish</button>
-        )}
         {days.length > 0 && (
           <div>
-            <h3 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">Kunlik davomat</h3>
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <h3 className="mr-auto text-sm font-semibold text-slate-700 dark:text-slate-200">Kunlik davomat</h3>
+              {problemCount > 0 && (
+                <label className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300">
+                  <input type="checkbox" className="h-4 w-4" checked={onlyProblems} onChange={(e) => setOnlyProblems(e.target.checked)} />
+                  <AlertTriangle className="h-3.5 w-3.5" /> Faqat muammoli kunlar ({problemCount})
+                </label>
+              )}
+              {canEdit && !editing && selected.size > 0 && (
+                <button className="btn-primary btn-sm" onClick={() => openEdit([...selected].sort())}>
+                  <Pencil className="h-3.5 w-3.5" /> Belgilangan {selected.size} kunni tuzatish
+                </button>
+              )}
+              {canEdit && !editing && (
+                <button className="btn-secondary btn-sm" onClick={startNew}><Plus className="h-3.5 w-3.5" /> Kun qo'shish</button>
+              )}
+            </div>
             <DataTable
               columns={dayColumns}
-              rows={days}
+              rows={shownDays}
               rowKey={(d) => d.date}
               searchable={false}
               initialSort={{ key: 'date', dir: 'asc' }}
+              rowClassName={(d) => (isProblemDay(d) ? 'bg-amber-50/70 dark:bg-amber-500/5' : '')}
               dense
             />
           </div>
+        )}
+        {days.length === 0 && canEdit && !editing && (
+          <button className="btn-secondary btn-sm" onClick={startNew}><Plus className="h-3.5 w-3.5" /> Kun qo'shish</button>
         )}
       </div>
     </Modal>

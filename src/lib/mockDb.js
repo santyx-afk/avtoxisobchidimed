@@ -16,6 +16,8 @@ function emptyState() {
     attendance_records: [],
     salary_calculations: [],
     advances: [],
+    day_overrides: {}, // { 'YYYY-MM': [{ employee_id, date, sessions, note, orig, by, at }] } — qo'lda tuzatishlar
+    audit_log: [], // [{ at, by, action, ... }] — kim, qachon, nimani o'zgartirdi
     settings: { ...DEFAULT_SETTINGS },
     seeded: false,
   }
@@ -302,6 +304,33 @@ export async function deleteAdvance(id) {
   const s = load()
   s.advances = s.advances.filter((a) => a.id !== id)
   save(s)
+}
+
+// ---------- Qo'lda tuzatishlar (oy bo'yicha) ----------
+/** null — oy uchun hali saqlanmagan (eski hisobot: tuzatishlar attendance dan ko'chiriladi) */
+export async function getDayOverrides(month) {
+  const list = load().day_overrides?.[month]
+  return Array.isArray(list) ? list : null
+}
+
+export async function setDayOverrides(month, list) {
+  const s = load()
+  s.day_overrides = { ...(s.day_overrides || {}), [month]: list }
+  save(s)
+}
+
+// ---------- Audit log ----------
+const AUDIT_KEEP = 5000
+
+export async function appendAudit(entries) {
+  if (!entries?.length) return
+  const s = load()
+  s.audit_log = [...(s.audit_log || []), ...entries].slice(-AUDIT_KEEP)
+  save(s)
+}
+
+export async function listAudit({ limit = 200 } = {}) {
+  return [...(load().audit_log || [])].reverse().slice(0, limit)
 }
 
 // ---------- Xom punchlar (oy bo'yicha alohida fayl: punches-YYYY-MM) ----------

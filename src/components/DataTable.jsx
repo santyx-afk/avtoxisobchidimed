@@ -21,6 +21,7 @@ export default function DataTable({
   emptyTitle = "Ma'lumot yo'q",
   emptyDescription,
   dense = false,
+  rowClassName, // (row) => qo'shimcha klass (masalan muammoli qatorni ajratish)
 }) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState(initialSort)
@@ -124,6 +125,7 @@ export default function DataTable({
                     className={clsx(
                       'transition-colors',
                       onRowClick && 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50',
+                      rowClassName && rowClassName(row),
                     )}
                   >
                     {columns.map((col) => (
