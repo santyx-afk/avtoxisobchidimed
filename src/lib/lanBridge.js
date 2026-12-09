@@ -3,6 +3,7 @@
 import * as db from './db'
 import { DB_FUNCTIONS } from './lanDb'
 import { meMonths, meMonth, meCreateRequest } from './fixRequests'
+import { handleMcpRequest } from './mcpBridge'
 
 const DB_SET = new Set(DB_FUNCTIONS)
 // LAN boshqaruvchisining yozish amallari audit logga (kim, qachon) — 36-band (37 ga birlashtirilgan)
@@ -22,6 +23,10 @@ function briefOf(args) {
  */
 export async function handleLanRequest({ kind, payload, user }) {
   const p = payload || {}
+  if (String(kind).startsWith('mcp.')) { // faqat localhost MCP ulanishi (token bilan), LAN foydalanuvchilari emas
+    if (user?.role !== 'mcp') throw new Error('Ruxsat yo\'q')
+    return handleMcpRequest(kind, p)
+  }
   if (kind === 'db') {
     if (user?.role !== 'manager') throw new Error('Ruxsat yo\'q')
     if (!DB_SET.has(p.fn)) throw new Error(`Noma'lum amal: ${p.fn}`)

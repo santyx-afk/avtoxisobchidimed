@@ -7,6 +7,8 @@ const ACTION_LABEL = {
   day_fix: 'Kun tuzatildi',
   day_fix_remove: 'Tuzatish bekor qilindi',
   fix_request_reject: "Xodim so'rovi rad etildi",
+  advance_add: "Avans qo'shildi",
+  recalculate: 'Oy qayta hisoblandi',
   'lan:createEmployee': "Xodim qo'shildi (LAN)",
   'lan:updateEmployee': "Xodim o'zgartirildi (LAN)",
   'lan:deleteEmployee': "Xodim o'chirildi (LAN)",

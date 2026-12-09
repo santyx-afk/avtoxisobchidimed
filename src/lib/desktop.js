@@ -22,6 +22,12 @@ export const desktopAuth = {
   change: (oldPassword, newPassword) => api().auth.change(oldPassword, newPassword),
 }
 
+// AI (MCP) ulanishi: localhost endpoint holati va Claude Desktop config namunasi
+export const desktopMcp = {
+  getStatus: () => api().mcp.getStatus(), // { enabled, port, running, error, claudeConfig }
+  setConfig: (cfg) => api().mcp.setConfig(cfg), // { enabled, port, newToken? }
+}
+
 // Lokal tarmoq (LAN): server sozlamasi, parollar (faqat shu ilovada), LAN so'rovlari ko'prigi
 export const desktopLan = {
   onRequest: (cb) => api().lan.onRequest(cb), // unsubscribe qaytaradi

@@ -13,9 +13,47 @@ ma'lumot dastur ichidagi tugma bilan olinadi. Python agent kerak emas.
 6. **Oylik hisoblash → Turniketdan olish** → oyni tanlab «Olish».
 
 ## Ma'lumot qayerda
-`%APPDATA%\Dimed Salary\data\` — `db.json` (baza), `auth.json` (parol hashi), `isapi.json` (terminal sozlamalari;
-parol Windows shifrlashi bilan). Har kuni `backups\` ga avtomatik nusxa olinadi (oxirgi 14 kun).
+`%APPDATA%\dimed-salary\data\` — `db.json` (baza), `punches-YYYY-MM.json` (oyning xom punchlari), `auth.json` (parol hashi),
+`isapi.json` (terminal sozlamalari; parol Windows shifrlashi bilan), `auto.json` (avtomatik olish, Telegram — token shifrlangan),
+`lan.json` / `lan-users.json` (lokal tarmoq, parol xeshlari), `mcp.json` (AI ulanishi tokeni).
+Har kuni `backups\` ga avtomatik nusxa olinadi (oxirgi 14 kun); ixtiyoriy — ikkinchi disk/fleshkaga ham.
 Sozlamalar → «Zaxira nusxani saqlash / tiklash».
+
+## Avtomatik olish va Telegram
+Sozlamalar → «Avtomatik olish va Telegram»: har kuni (standart 23:00) joriy oy terminaldan olinadi, Dashboard'da
+«Bugun Уход bosmaganlar» chiqadi, Telegram'da rahbarga ro'yxat (ixtiyoriy — xodimning o'ziga) yuboriladi.
+Bot: @BotFather → /newbot → token; rahbar botga /start yozadi → «Chat ID topish». Dastur ochiq (yoki yig'ilgan) turishi kerak.
+
+## Lokal tarmoq (brauzer orqali)
+Sozlamalar → «Lokal tarmoq…» → Yoqish (port 8787). Tarmoqdagi kompyuter/telefonda `http://<shu kompyuter IP>:8787`.
+Kirish faqat parol bilan: **boshqaruvchi** (to'liq ilova) yoki **xodim** (faqat o'z davomati va tuzatish so'rovi).
+Parollar faqat shu dasturda beriladi/o'zgartiriladi (brauzerdan emas). Faqat lokal IP'lar; 5 xato parol — 5 daqiqa blok.
+Windows Firewall so'rasa — «Private networks» ga ruxsat bering.
+
+## AI (MCP) ulanishi
+Claude Desktop (yoki boshqa MCP ilova) xodimlar, oy hisobi, muammoli kunlar va avanslarni o'qiydi; kunni tuzatish,
+avans qo'shish, oyni qayta hisoblash — tasdiq bilan (`confirm: true`) va faqat dastur orqali (audit logda «AI (MCP)»).
+1. Sozlamalar → «AI (MCP) ulanishi» → Yoqish → Saqlash (faqat 127.0.0.1, token `mcp.json` da).
+2. Shu kartadagi config'ni nusxalab, Claude Desktop → Settings → Developer → Edit Config ga qo'ying. Namuna:
+```json
+{
+  "mcpServers": {
+    "dimed-salary": {
+      "command": "C:\\Users\\<foydalanuvchi>\\AppData\\Local\\Programs\\Dimed Salary\\Dimed Salary.exe",
+      "args": ["C:\\Users\\<foydalanuvchi>\\AppData\\Local\\Programs\\Dimed Salary\\resources\\app.asar.unpacked\\desktop\\mcp\\server.cjs"],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1",
+        "DIMED_DATA_DIR": "C:\\Users\\<foydalanuvchi>\\AppData\\Roaming\\dimed-salary\\data"
+      }
+    }
+  }
+}
+```
+Node o'rnatilgan bo'lsa `"command": "node"` ham bo'ladi. Claude Desktop'ni qayta oching.
+Tool'lar: `list_employees`, `get_month_report`, `get_employee_salary`, `list_day_issues`, `list_advances` (o'qish);
+`fix_day`, `add_advance`, `recalculate_month` (yozish — avval o'zgarish ko'rsatiladi, rozilikdan keyin `confirm: true`).
+Dastur yopiq bo'lsa — faqat o'qish (`db.json`), yozish rad etiladi. `db.json` ga hech qachon to'g'ridan-to'g'ri yozilmaydi;
+dasturning o'z yozuvlari fayl qulfi (`db.json.lock`) bilan.
 
 ## Ishlab chiqish
 ```
@@ -23,5 +61,5 @@ npm install
 npm run desktop     # build + Electron ochiladi
 npm run dist:win    # Windows o'rnatuvchi (release/*.exe) — Windows da yoki CI da
 ```
-Kod tuzilishi: `desktop/main.cjs` (oyna, IPC), `preload.cjs` (ko'prik), `isapi.cjs` (terminal), `fileStore.cjs` (disk),
-`authStore.cjs` (parol). Sayt kodi `window.dimed` orqali ulanadi (`src/lib/desktop.js`).
+Kod tuzilishi: `desktop/main.cjs` (oyna, IPC), `preload.cjs` (ko'prik), `isapi.cjs` (terminal), `fileStore.cjs` (disk, qulf),
+`authStore.cjs` (parol), `notify.cjs` (Telegram), `lanServer.cjs` / `lanUsers.cjs` (lokal tarmoq), `mcpEndpoint.cjs` + `mcp/` (AI). Sayt kodi `window.dimed` orqali ulanadi (`src/lib/desktop.js`).

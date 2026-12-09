@@ -213,6 +213,11 @@ Belgilangan: 6,000,000 | Hisoblangan: 4,881,221 | Farq: −1,118,779
 
 ---
 
+## 🧠 AI (MCP) ulanishi — Windows ilova
+
+Claude Desktop kabi AI ilova Dimed Salary ma'lumotlarini MCP orqali o'qiydi va tasdiq bilan o'zgartiradi
+(`desktop/mcp/server.cjs`). Sozlash va Claude Desktop config namunasi: [desktop/README.md](desktop/README.md#ai-mcp-ulanishi).
+
 ## 🤖 IVMS Agent (avtomatik yuklash)
 
 Klinika kompyuteriga o'rnatiladigan Python skript. Har oyning belgilangan

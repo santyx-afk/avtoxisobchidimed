@@ -71,6 +71,9 @@
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
       "artifactName": "Dimed-Salary-Setup-${version}.exe"
-    }
+    },
+    "asarUnpack": [
+      "desktop/mcp/**"
+    ]
   }
 }

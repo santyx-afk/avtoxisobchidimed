@@ -14,8 +14,8 @@ Yangi sessiya shu jadvaldan davom etadi.
 | B5 — logo, bayram, zaxira, oyni yopish | 19, 24, 25, 26 | `claude/b5-logo-bayram-zaxira` | ✅ tayyor |
 | B6 — avtomatik olish va Telegram | 23, 28 | `claude/b6-avto-olish-telegram` | ✅ tayyor |
 | B7 — LAN, parollar, xodim sahifasi | 16, 37 (36) | `claude/b7-lan-parollar` | ✅ tayyor |
-| B8 — MCP server | 15 | — | ⏳ keyingi |
-| B9 — 1C avans va eksport | 20, 29, `1C-TODO.md` | — | ⏳ |
+| B8 — MCP server | 15 | `claude/b8-mcp-server` | ✅ tayyor |
+| B9 — 1C avans va eksport | 20, 29, `1C-TODO.md` | — | ⏳ keyingi |
 | B10 — qo'shimchalar | 27, 30, 31, 32, 33, 35 | — | ⏳ |
 
 **Exe yig'ish:** Linux konteynerda wine ishlamaydi (NSIS uninstaller wine talab qiladi). Exe GitHub Actions →
@@ -111,7 +111,19 @@ Yangi sessiya shu jadvaldan davom etadi.
 ### B7 — qolgan / keyingi qadam
 - Joriy oyni oy o'rtasida hisoblaganda kelajakdagi kunlar «kelmagan» sifatida chiqadi (eski xatti-harakat; xodim sahifasida ham ko'rinadi). Keyinchalik bugungacha cheklash kerak bo'lishi mumkin.
 - «Faqat ko'rish» roli (16) 37-band bo'yicha hozircha qo'shilmadi: ikki rol bor, boshqaruvchi va xodim.
-- Keyingi: B8 (15 — MCP server). Rejasi: ilova ochiq bo'lsa, MCP shu LAN/IPC ko'prigi (localhost) orqali ishlaydi; yopiq bo'lsa, `db.json` ga fayl qulfi bilan to'g'ridan-to'g'ri yozadi.
+- Keyingi: B8 (15 — MCP server).
+
+### B8 — nima qilindi
+- `desktop/mcp/server.cjs` — stdio MCP server (JSON-RPC, SDK'siz; exe'ning o'zi bilan `ELECTRON_RUN_AS_NODE=1` orqali ishlaydi, `asarUnpack: desktop/mcp/**`).
+- Tool'lar (`desktop/mcp/tools.cjs`): `list_employees`, `get_month_report`, `get_employee_salary`, `list_day_issues`, `list_advances` (o'qish); `fix_day`, `add_advance`, `recalculate_month` (yozish). Yozish — ikki qadam: `confirm` siz faqat o'zgarish ko'rsatiladi, `confirm: true` bilan bajariladi. Xodim — ID, IVMS ID yoki F.I.Sh. (qismi) bo'yicha; bir nechta mos kelsa — nomzodlar ro'yxati.
+- **Bitta yozuvchi:** dastur ochiq bo'lsa MCP `127.0.0.1:8788` (`desktop/mcpEndpoint.cjs`, Bearer token `mcp.json`) → IPC → renderer'dagi ma'lumot qatlami (`src/lib/mcpBridge.js`: o'qish — ruxsat ro'yxati; yozish — `saveDayFixes`, `createAdvance` + qayta hisob, `recalculateMonth`; yopiq oy rad etiladi; audit «AI (MCP)»). Dastur yopiq bo'lsa — faqat o'qish (`db.json`, qulf bo'shashini kutadi).
+- `fileStore.withFileLock` — `db.json.lock` (yozish paytida), eskirgan qulf 10 soniyadan keyin olinadi.
+- Sozlamalar → «AI (MCP) ulanishi»: yoqish, port, tokenni yangilash, Claude Desktop config (nusxa olish). README: `desktop/README.md#ai-mcp-ulanishi`.
+- Testlar: `desktop/mcp/mcp.test.js`, `src/lib/b8.test.js`.
+
+### B8 — qolgan / keyingi qadam
+- MCP standart o'chiq — egasi Sozlamalarda yoqadi.
+- Keyingi: B9 (20 — 1C avanslarini olish, 29 — 1C eksport, `1C-TODO.md`).
 
 ---
 
