@@ -9,8 +9,8 @@ Yangi sessiya shu jadvaldan davom etadi.
 |---|---|---|---|
 | B1 — hisob xatolari | 2–7, 9, 14, 22 (11) | `claude/b1-hisob-tuzatishlari` | ✅ tayyor |
 | B2 — tuzatishlar saqlanishi, qo'lda tuzatish UI | 1, 10, 18, 21 | `claude/b2-tuzatishlar` | ✅ tayyor |
-| B3 — tarix va snapshot | 8, 34 | — | ⏳ keyingi |
-| B4 — xodimlar, reyting, validatsiya | 12, 13, 17 | — | ⏳ |
+| B3 — tarix va snapshot | 8, 34 | `claude/b3-snapshot-tarix` | ✅ tayyor |
+| B4 — xodimlar, reyting, validatsiya | 12, 13, 17 | — | ⏳ keyingi |
 | B5 — logo, bayram, zaxira, oyni yopish | 19, 24, 25, 26 | — | ⏳ |
 | B6 — avtomatik olish va Telegram | 23, 28 | — | ⏳ |
 | B7 — LAN, parollar, xodim sahifasi | 16, 37 (36) | — | ⏳ |
@@ -45,7 +45,17 @@ Yangi sessiya shu jadvaldan davom etadi.
 
 ### B2 — qolgan / keyingi qadam
 - Audit log hozircha faqat kun tuzatishlarini yozadi; boshqa o'zgarishlar (avans, xodim) B7 (rollar) bilan qo'shiladi.
-- Keyingi: B3 (8, 34 — snapshot va oylik o'zgarish tarixi).
+
+### B3 — nima qilindi
+- `src/lib/termsHistory.js`: xodim shartlari (oylik, stavka, jadval, ish kunlari, smena) o'zgarsa `employees.terms_history`ga yoziladi: `[{ from: 'YYYY-MM', terms, changed_at }]`. Ishchi formasida «qaysi oydan amal qiladi» maydoni bor (standart joriy oy). Guruh stavkalari va ommaviy oylik joriy oydan yoziladi.
+- Hisob (`computeReport` va «Qayta hisoblash») o'sha oyda amalda bo'lgan shartlar bilan qilinadi (`termsForMonth`). Oylik hali kiritilmagan xodimga birinchi oylik o'tgan oylarga ham amal qiladi (2.1 holati).
+- Avans o'zgarganda (snapshot bilan) eski snapshot'da yo'q maydon xavfsiz standartdan olinadi (`SNAPSHOT_DEFAULTS`: `two_shifts`/`duty_24h` = false), hozirgi kartochkadan emas (2.2 holati).
+- `recalculateMonth` endi `{ ok, warnings }` qaytaradi: snapshot'da oylik 0/bo'sh xodimlar haqida ogohlantirish («Oylik hisoblash» xabarida, Avanslar — alert).
+- Supabase: `employees.terms_history jsonb` (schema.sql — qayta ishga tushiring).
+
+### B3 — qolgan / keyingi qadam
+- Sentyabr: oyliklar kiritilgan bo'lsa, «Qayta hisoblash» bosilsin (ogohlantirish chiqadi). Tarix yo'q eski o'zgarishlar (masalan Sattorova `two_shifts`) uchun ishchi formasida shartni qayta saqlab, to'g'ri oyni tanlash mumkin.
+- Keyingi: B4 (12, 13, 17).
 
 ---
 

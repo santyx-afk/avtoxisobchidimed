@@ -78,7 +78,7 @@ describe("8/34-band: qayta hisoblash o'sha oy shartlari bilan", () => {
     const report = await db.getReportByMonth(M)
     const calcs = await db.getCalculationsByReport(report.id)
     const old = calcs.map((c) => (c.employee_id === e.id ? { ...c, employee_snapshot: { calc_type: 'fix', monthly_salary: 3000000, work_start: '08:00', work_end: '17:00', lunch_minutes: 60 } } : c))
-    await db.replaceCalculationsForReport(report.id, old.map(({ id, report_id, ...r }) => r))
+    await db.replaceCalculationsForReport(report.id, old.map(({ id: _id, report_id: _rid, ...r }) => r))
     await db.updateEmployee(e.id, { two_shifts: true, duty_days: 10 }) // keyin yoqilgan
     await recalculateMonth(M)
     const after = await calcOf(M, e.id)
