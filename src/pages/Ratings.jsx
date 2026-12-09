@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Trophy, Clock, Timer, Wallet, TrendingUp, TrendingDown, CheckCircle2, Upload,
+  Trophy, Clock, Timer, Wallet, TrendingUp, TrendingDown, CheckCircle2, Upload, HelpCircle,
 } from 'lucide-react'
 import { PageHeader, PageLoader, EmptyState } from '../components/ui'
 import { formatSom, formatMonth, minutesToHours } from '../lib/format'
 import { loadMonthView } from '../lib/reportView'
 import * as db from '../lib/db'
+import { buildRanks, rankItem, attendance, IDEAL_MIN_ATTENDANCE } from '../lib/ranking'
 
 export default function Ratings() {
   const [loading, setLoading] = useState(true)
@@ -34,27 +35,8 @@ export default function Ratings() {
 
   const ranks = useMemo(() => {
     if (!view) return null
-    const items = view.results.map((r) => ({
-      id: r.employee.id,
-      name: r.employee.name,
-      hours: r.summary.total_hours || 0,
-      lateMin: r.summary.total_late_minutes || 0,
-      lateCount: r.summary.late_count || 0,
-      days: r.summary.work_days || 0,
-      net: r.summary.net_salary || 0,
-    }))
-    const byHoursDesc = [...items].sort((a, b) => b.hours - a.hours)
-    const byLateDesc = [...items].sort((a, b) => b.lateMin - a.lateMin)
-    const byNetDesc = [...items].sort((a, b) => b.net - a.net)
-    return {
-      topHours: byHoursDesc.slice(0, 10),
-      bottomHours: [...byHoursDesc].reverse().slice(0, 10),
-      mostLate: byLateDesc.filter((x) => x.lateMin > 0).slice(0, 10),
-      // umuman kelmaganlar "ideal" emas
-      ideal: items.filter((x) => x.days > 0).sort((a, b) => a.lateMin - b.lateMin).slice(0, 10),
-      topNet: byNetDesc.slice(0, 10),
-      bottomNet: [...byNetDesc].reverse().slice(0, 10),
-    }
+    // «Ideal» — davomat ≥ 80%, smenali (kechikish hisoblanmaydigan) xodimlar emas; hisoblangan kuni yo'qlar — alohida
+    return buildRanks(view.results.map(rankItem))
   }, [view])
 
   if (loading) return <PageLoader />
@@ -82,9 +64,14 @@ export default function Ratings() {
         <RankCard title="Eng ko'p ishlagan" icon={TrendingUp} tone="green" items={ranks.topHours} format={(x) => `${minutesToHours(x.hours * 60)} s`} />
         <RankCard title="Eng kam ishlagan" icon={TrendingDown} tone="slate" items={ranks.bottomHours} format={(x) => `${minutesToHours(x.hours * 60)} s`} />
         <RankCard title="Eng ko'p kech qolgan" icon={Timer} tone="red" items={ranks.mostLate} format={(x) => `${x.lateMin} daq (${x.lateCount} kun)`} emptyText="Kech qolgan yo'q 🎉" />
-        <RankCard title="Ideal ishchilar (kam kech)" icon={CheckCircle2} tone="brand" items={ranks.ideal} format={(x) => (x.lateMin === 0 ? 'Kech qolmagan' : `${x.lateMin} daq`)} />
+        <RankCard title={`Ideal ishchilar (davomat ≥ ${IDEAL_MIN_ATTENDANCE * 100}%, kam kech)`} icon={CheckCircle2} tone="brand" items={ranks.ideal}
+          format={(x) => `${x.lateMin === 0 ? 'Kech qolmagan' : `${x.lateMin} daq`} · ${Math.round(attendance(x) * 100)}%`} />
         <RankCard title="Eng ko'p oylik" icon={Wallet} tone="green" items={ranks.topNet} format={(x) => formatSom(x.net)} />
         <RankCard title="Eng kam oylik" icon={Clock} tone="amber" items={ranks.bottomNet} format={(x) => formatSom(x.net)} />
+        {ranks.noData.length > 0 && (
+          <RankCard title={`Ma'lumot yo'q (${ranks.noData.length})`} icon={HelpCircle} tone="slate" items={ranks.noData} plain
+            format={(x) => `0 / ${x.expected} kun`} />
+        )}
       </div>
     </div>
   )
@@ -92,7 +79,7 @@ export default function Ratings() {
 
 const medal = ['🥇', '🥈', '🥉']
 
-function RankCard({ title, icon: Icon, tone, items, format, emptyText }) {
+function RankCard({ title, icon: Icon, tone, items, format, emptyText, plain = false }) {
   const tones = {
     green: 'text-emerald-500', red: 'text-red-500', brand: 'text-brand-500',
     amber: 'text-amber-500', slate: 'text-slate-400',
@@ -110,8 +97,8 @@ function RankCard({ title, icon: Icon, tone, items, format, emptyText }) {
           {items.map((x, i) => (
             <li key={x.id} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/50">
               <div className="flex min-w-0 items-center gap-2.5">
-                <span className={`w-6 text-center text-sm ${i < 3 ? '' : 'font-semibold text-slate-400'}`}>
-                  {i < 3 ? medal[i] : i + 1}
+                <span className={`w-6 text-center text-sm ${i < 3 && !plain ? '' : 'font-semibold text-slate-400'}`}>
+                  {i < 3 && !plain ? medal[i] : i + 1}
                 </span>
                 <span className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">{x.name}</span>
               </div>

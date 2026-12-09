@@ -8,6 +8,7 @@ import RateGroups from '../components/RateGroups'
 import { parseBulkSalary, matchBulkSalary } from '../lib/bulkImport'
 import * as db from '../lib/db'
 import { withTermsHistory, termsChanged, currentMonth } from '../lib/termsHistory'
+import { employeeWarnings } from '../lib/employeeChecks'
 
 // Dushanbadan boshlab tartib (0=Yakshanba oxirida)
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]
@@ -35,7 +36,7 @@ export default function Employees() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState('active') // nofaollar standart yashirin («Nofaol» filtri)
   const [bulkOpen, setBulkOpen] = useState(false)
   const [groupsOpen, setGroupsOpen] = useState(false)
   const [savedGroups, setSavedGroups] = useState([])
@@ -64,12 +65,27 @@ export default function Employees() {
     setDeleteTarget(null)
     setNotice('')
     try {
-      await db.deleteEmployee(target.id)
+      if (!target.is_active) {
+        // Nofaol xodim — butunlay o'chiriladi; tarixdagi hisoblari nomi bilan qoladi
+        try {
+          await db.deleteEmployee(target.id)
+        } catch (e) {
+          if (e?.code !== '23503') throw e
+          await db.purgeEmployee(target.id)
+        }
+        setNotice(`"${target.name}" butunlay o'chirildi. Oylik tarixidagi hisoblari nomi bilan saqlandi.`)
+      } else {
+        try {
+          await db.deleteEmployee(target.id)
+        } catch (e) {
+          if (e?.code !== '23503') throw e
+          // Oylik tarixi bor — avval nofaol qilinadi (keyin «Nofaol» filtridan butunlay o'chirish mumkin)
+          await db.updateEmployee(target.id, { is_active: false })
+          setNotice(`"${target.name}" ning oylik tarixi bor — nofaol qilindi. Butunlay o'chirish uchun «Nofaol» filtrida yana o'chiring.`)
+        }
+      }
     } catch (e) {
-      if (e?.code !== '23503') throw e
-      // Oylik tarixi bor — tarix saqlanishi uchun o'chirilmaydi, nofaol qilinadi
-      await db.updateEmployee(target.id, { is_active: false })
-      setNotice(`"${target.name}" ning oylik tarixi bor — tarix saqlanishi uchun o'chirilmadi, nofaol qilindi.`)
+      setNotice(e.message || "O'chirishda xatolik")
     }
     reload()
   }
@@ -79,8 +95,8 @@ export default function Employees() {
   const filtered = employees.filter((e) => {
     if (filter === 'active') return e.is_active
     if (filter === 'inactive') return !e.is_active
-    if (filter === 'fix') return e.calc_type === 'fix'
-    if (filter === 'daily') return e.calc_type === 'daily'
+    if (filter === 'fix') return e.is_active && e.calc_type === 'fix'
+    if (filter === 'daily') return e.is_active && e.calc_type === 'daily'
     if (filter === 'hourly') return e.calc_type === 'hourly'
     return true
   })
@@ -96,6 +112,11 @@ export default function Employees() {
             {needsSalary(e) && (
               <span className="badge-amber" title="Oylik summasi kiritilmagan">
                 <AlertCircle className="h-3 w-3" /> Oylik yo'q
+              </span>
+            )}
+            {!needsSalary(e) && employeeWarnings(e).length > 0 && (
+              <span className="badge-amber" title={employeeWarnings(e).join('\n')}>
+                <AlertCircle className="h-3 w-3" /> Tekshiring
               </span>
             )}
           </div>
@@ -162,11 +183,13 @@ export default function Employees() {
     },
   ]
 
+  const inactiveCount = employees.filter((e) => !e.is_active).length
   const filterBtns = [
-    ['all', 'Barchasi'],
     ['active', 'Faol'],
+    ['all', 'Barchasi'],
     ['fix', 'Fix'],
     ['daily', 'Kunbay'],
+    ...(inactiveCount ? [['inactive', `Nofaol (${inactiveCount})`]] : []),
   ]
 
   return (
@@ -248,8 +271,10 @@ export default function Employees() {
         open={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
-        title="Ishchini o'chirish"
-        message={`"${deleteTarget?.name}" ishchisini o'chirmoqchimisiz? Oylik tarixi bo'lsa, tarix saqlanadi va ishchi faqat nofaol qilinadi.`}
+        title={deleteTarget && !deleteTarget.is_active ? "Xodimni butunlay o'chirish" : "Ishchini o'chirish"}
+        message={deleteTarget && !deleteTarget.is_active
+          ? `"${deleteTarget?.name}" ro'yxatdan butunlay o'chiriladi. Tarixdagi oylik hisoblari va avanslari uning nomi bilan qoladi. Qaytarib bo'lmaydi. Davom etasizmi?`
+          : `"${deleteTarget?.name}" ishchisini o'chirmoqchimisiz? Oylik tarixi bo'lsa, tarix saqlanadi va ishchi faqat nofaol qilinadi.`}
       />
     </div>
   )
@@ -400,7 +425,7 @@ function EmployeeForm({ employee, onClose, onSaved }) {
               <Field label="Ish tugashi">
                 <input type="time" className="input" value={form.work_end} onChange={(e) => set('work_end', e.target.value)} />
               </Field>
-              <Field label="Tushlik (daqiqa)" hint="Faqat eski (Punch Report) formatda">
+              <Field label="Tushlik (daqiqa)" hint="Overtime stavkasi shundan; ishlangan vaqtdan faqat eski formatda ayriladi">
                 <input type="number" min="0" className="input" value={form.lunch_minutes} onChange={(e) => set('lunch_minutes', e.target.value)} />
               </Field>
             </>
@@ -518,6 +543,14 @@ function EmployeeForm({ employee, onClose, onSaved }) {
           </div>
           <Toggle checked={form.is_active} onChange={(v) => set('is_active', v)} />
         </div>
+
+        {employeeWarnings({ ...termsPreview(form), is_active: form.is_active }).length > 0 && (
+          <div className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+            {employeeWarnings({ ...termsPreview(form), is_active: form.is_active }).map((w) => (
+              <p key={w} className="flex items-start gap-2"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {w}</p>
+            ))}
+          </div>
+        )}
 
         {employee && termsChanged(employee, termsPreview(form)) && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50/50 px-4 py-3 dark:border-brand-500/30 dark:bg-brand-500/10">

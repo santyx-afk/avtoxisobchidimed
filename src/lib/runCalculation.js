@@ -16,7 +16,8 @@ const SETTING_KEYS = [
   'min_shift_minutes',
 ]
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj?.[k] !== undefined).map((k) => [k, obj[k]]))
-export const employeeTerms = (employee) => pick(employee, TERM_KEYS)
+// snapshot'da ism ham saqlanadi (xodim keyin butunlay o'chirilsa ham tarixda nomi qoladi)
+export const employeeTerms = (employee) => ({ ...pick(employee, TERM_KEYS), ...(employee?.name ? { employee_name: employee.name } : {}) })
 export const settingsTerms = (settings) => pick(settings, SETTING_KEYS)
 
 /** Oy avanslarini bitta so'rov bilan olib, ishchi bo'yicha guruhlaydi: Map<employee_id, advances[]> */
@@ -193,6 +194,16 @@ export async function recalculateMonth(month, { useCurrent = false, dayOverrides
     if (!employee.is_active && !(summary.work_days > 0)) continue
     dayRows.push(...days)
     summaries.push({ ...summary, employee_snapshot: employeeTerms(emp) })
+  }
+  // Butunlay o'chirilgan xodimlar: hisobi va kunlari o'zgarmasdan qoladi (tarix saqlanadi)
+  const known = new Set(employees.map((e) => e.id))
+  for (const c of existing) {
+    if (known.has(c.employee_id)) continue
+    const { id: _id, report_id: _rid, ...rest } = c
+    summaries.push(rest)
+    if (sessionMode) {
+      dayRows.push(...attendance.filter((a) => a.employee_id === c.employee_id).map(({ id: _aid, report_id: _arid, ...a }) => a))
+    }
   }
   // Snapshot yo'q (eski) hisobotga yoki yangi shartlar qo'llanganda — sozlamalar nusxasi yoziladi
   // Juftliklar rejimida kunlik qatorlar (kechikish/overtime) ham qayta yoziladi

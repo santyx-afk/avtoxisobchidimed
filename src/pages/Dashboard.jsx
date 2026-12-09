@@ -9,6 +9,7 @@ import { formatSom, formatSigned, formatMonth, formatDateTime, minutesToHours } 
 import { REPORT_SOURCE_LABEL } from '../lib/constants'
 import { syncAgentReports } from '../lib/agentStorage'
 import * as db from '../lib/db'
+import { rankItem, idealList, hasWorkData } from '../lib/ranking'
 
 export default function Dashboard() {
   const [loading, setLoading] = useState(true)
@@ -56,18 +57,25 @@ export default function Dashboard() {
     const lateCount = calcs.reduce((s, c) => s + (c.late_count || 0), 0)
     const lateMinutes = calcs.reduce((s, c) => s + (c.total_late_minutes || 0), 0)
     const totalHours = calcs.reduce((s, c) => s + (c.total_hours || 0), 0)
-    const withName = calcs.map((c) => ({ ...c, name: empMap.get(c.employee_id)?.name || '—' }))
-    const byHours = [...withName].sort((a, b) => (b.total_hours || 0) - (a.total_hours || 0))
-    const byLate = [...withName].sort((a, b) => (b.total_late_minutes || 0) - (a.total_late_minutes || 0))
-    // "Ideal" — kamida bir kun kelgan va eng kam kech qolgan (umuman kelmagan odam emas)
-    const present = byLate.filter((c) => (c.work_days || 0) > 0)
+    const withName = calcs.map((c) => ({ ...c, name: empMap.get(c.employee_id)?.name || c.employee_snapshot?.employee_name || '—' }))
+    // reyting: hisoblangan kuni/soati yo'q xodimlar («Ma'lumot yo'q») chiqarilmaydi
+    const withData = withName.filter((c) => hasWorkData({ days: c.work_days, hours: c.total_hours }))
+    const byHours = [...withData].sort((a, b) => (b.total_hours || 0) - (a.total_hours || 0))
+    const byLate = [...withData].sort((a, b) => (b.total_late_minutes || 0) - (a.total_late_minutes || 0))
+    // "Ideal" — davomat ≥ 80%, smenali emas, eng kam kech qolgan
+    const items = withName.map((c) => ({
+      ...rankItem({ employee: { ...(empMap.get(c.employee_id) || {}), ...(c.employee_snapshot || {}), id: c.employee_id, name: c.name }, summary: c }),
+      calc: c,
+    }))
+    const ideal = idealList(items)[0]?.calc
     const warnings = withName
       .filter((c) => Math.abs(c.difference || 0) > 0)
       .sort((a, b) => Math.abs(b.difference || 0) - Math.abs(a.difference || 0))
     return {
       fund, lateCount, lateMinutes, totalHours, warnings,
       topHours: byHours[0], lowHours: byHours[byHours.length - 1],
-      topLate: byLate[0], idealWorker: present[present.length - 1],
+      topLate: byLate[0], idealWorker: ideal,
+      noData: withName.length - withData.length,
     }
   }, [calcs, empMap])
 
@@ -198,8 +206,11 @@ export default function Dashboard() {
               <MiniRank icon={TrendingUp} tone="green" label="Eng ko'p ishlagan" name={agg.topHours?.name} value={`${minutesToHours((agg.topHours?.total_hours || 0) * 60)} s`} />
               <MiniRank icon={TrendingDown} tone="slate" label="Eng kam ishlagan" name={agg.lowHours?.name} value={`${minutesToHours((agg.lowHours?.total_hours || 0) * 60)} s`} />
               <MiniRank icon={Timer} tone="red" label="Eng ko'p kech qolgan" name={agg.topLate?.name} value={`${agg.topLate?.total_late_minutes || 0} daq`} />
-              <MiniRank icon={CheckCircle2} tone="brand" label="Ideal ishchi" name={agg.idealWorker?.name} value={`${agg.idealWorker?.total_late_minutes || 0} daq`} />
+              <MiniRank icon={CheckCircle2} tone="brand" label="Ideal ishchi" name={agg.idealWorker?.name} value={agg.idealWorker ? `${agg.idealWorker.total_late_minutes || 0} daq` : ''} />
             </div>
+            {agg.noData > 0 && (
+              <p className="mt-3 text-xs text-slate-400">{agg.noData} ta xodimda hisoblangan kun yo'q («Ma'lumot yo'q») — reytingga kiritilmadi.</p>
+            )}
           </div>
         </div>
       )}

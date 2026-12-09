@@ -23,6 +23,7 @@ export const createEmployeesBulk = impl.createEmployeesBulk
 export const updateEmployeesBulk = impl.updateEmployeesBulk
 export const updateEmployee = impl.updateEmployee
 export const deleteEmployee = impl.deleteEmployee
+export const purgeEmployee = impl.purgeEmployee
 
 export const getSettings = impl.getSettings
 export const updateSettings = impl.updateSettings
