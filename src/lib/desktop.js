@@ -36,6 +36,7 @@ export const desktopLan = {
   setConfig: (cfg) => api().lan.setConfig(cfg),
   listUsers: () => api().lan.listUsers(), // [{ id, role, name, employee_id }]
   addUser: (u) => api().lan.addUser(u), // { ok, result | error }
+  addEmployeesBulk: (list) => api().lan.addEmployeesBulk(list), // { ok, result: [{ employee_id, name, password }] | error }
   setPassword: (id, pw) => api().lan.setPassword(id, pw),
   removeUser: (id) => api().lan.removeUser(id),
   generatePassword: () => api().lan.generatePassword(),

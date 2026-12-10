@@ -95,7 +95,36 @@ function createLanUsers({ read, write, encrypt, decrypt }) {
     return `${pick(4)}-${pick(4)}`
   }
 
-  return { list, add, setPassword, remove, verify, generatePassword }
+  /**
+   * Paroli yo'q xodimlarga bir yo'la parol (har biri noyob, avtomatik).
+   * list: [{ employee_id, name }] → [{ employee_id, name, password }] — ochiq parol faqat shu javobda (chop etish uchun).
+   */
+  function addEmployeesBulk(list) {
+    const d = load()
+    const key = secretKey(d)
+    const have = new Set(d.users.filter((u) => u.role === 'employee').map((u) => u.employee_id))
+    const now = new Date().toISOString()
+    const created = []
+    for (const it of Array.isArray(list) ? list : []) {
+      const empId = String(it?.employee_id || '')
+      const nm = String(it?.name || '').trim().slice(0, 80)
+      if (!empId || !nm || have.has(empId)) continue
+      let password = ''
+      let rec = null
+      for (let i = 0; i < 20 && !rec; i++) {
+        password = generatePassword()
+        try { rec = checkPassword(d, key, password) } catch (e) { rec = null }
+      }
+      if (!rec) throw new Error('Noyob parol yaratib bo\'lmadi — qayta urinib ko\'ring')
+      d.users.push({ id: crypto.randomUUID(), role: 'employee', name: nm, employee_id: empId, ...rec, created_at: now, updated_at: now })
+      have.add(empId)
+      created.push({ employee_id: empId, name: nm, password })
+    }
+    if (created.length) save(d)
+    return created
+  }
+
+  return { list, add, addEmployeesBulk, setPassword, remove, verify, generatePassword }
 }
 
 module.exports = { createLanUsers, MIN_PASSWORD }
