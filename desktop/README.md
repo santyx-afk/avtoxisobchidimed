@@ -54,6 +54,8 @@ Xato tugma bosilishini kamaytirish uchun terminal sozlamasi — [docs/terminal.m
 Sozlamalar → «Lokal tarmoq…» → Yoqish (port 8787). Tarmoqdagi kompyuter/telefonda `http://<shu kompyuter IP>:8787`.
 Kirish faqat parol bilan: **boshqaruvchi** (to'liq ilova) yoki **xodim** (faqat o'z davomati va tuzatish so'rovi).
 Parollar faqat shu dasturda beriladi/o'zgartiriladi (brauzerdan emas). Faqat lokal IP'lar; 5 xato parol — 5 daqiqa blok.
+**Hammaga parol berish:** shu kartada bitta tugma — paroli yo'q faol xodimlarga noyob parol yaratiladi va
+«ism — parol — manzil» kartochkalari chop etiladi (qirqib tarqatiladi). Parollar xeshlangan, varaqa faqat bir marta ko'rsatiladi.
 Windows Firewall so'rasa — «Private networks» ga ruxsat bering.
 
 ## AI (MCP) ulanishi

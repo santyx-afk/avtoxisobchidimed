@@ -154,6 +154,10 @@ Yangi sessiya shu jadvaldan davom etadi.
 - Supabase (veb) rejimida: `schema.sql` dagi `alter table` va RPC'larni SQL Editor'da qayta ishga tushiring.
 - Terminal sozlamasi (27) — qurilmada qo'lda; bir haftadan keyin muammoli kunlar sonini solishtiring.
 
+### B11 — hammaga parol berish (egasi so'rovi, 10.12)
+- Sozlamalar → «Lokal tarmoq» → «Hammaga parol berish (N)»: paroli yo'q faol xodimlarga noyob parol (`lanUsers.addEmployeesBulk`, IPC `lan:addEmployeesBulk`), keyin bir martalik oyna: ro'yxat, «Nusxa olish», «Chop etish» (`src/lib/passwordSheet.js` — A4 kartochkalar, logo, manzil, yo'riqnoma; yashirin iframe orqali, Electron'da ham ishlaydi).
+- Testlar: `desktop/lanUsers.test.js`, `src/lib/passwordSheet.test.js`.
+
 ## Umumiy yakun (B1–B10)
 - Barcha 37 band bajarildi (36 — 37 ga birlashtirilgan: boshqaruvchi va xodim rollari).
 - **Egasi qiladigan ishlar:**

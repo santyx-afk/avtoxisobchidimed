@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('dimed', {
     setConfig: (cfg) => ipcRenderer.invoke('lan:setConfig', cfg),
     listUsers: () => ipcRenderer.invoke('lan:listUsers'),
     addUser: (u) => ipcRenderer.invoke('lan:addUser', u),
+    addEmployeesBulk: (list) => ipcRenderer.invoke('lan:addEmployeesBulk', list),
     setPassword: (id, pw) => ipcRenderer.invoke('lan:setPassword', id, pw),
     removeUser: (id) => ipcRenderer.invoke('lan:removeUser', id),
     generatePassword: () => ipcRenderer.invoke('lan:generatePassword'),

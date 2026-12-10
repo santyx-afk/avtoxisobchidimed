@@ -326,6 +326,7 @@ function registerIpc() {
   })
   ipcMain.handle('lan:listUsers', () => lanUsers.list())
   ipcMain.handle('lan:addUser', (_e, input) => lanTry(() => lanUsers.add(input || {})))
+  ipcMain.handle('lan:addEmployeesBulk', (_e, list) => lanTry(() => lanUsers.addEmployeesBulk(list)))
   ipcMain.handle('lan:setPassword', (_e, id, pw) => lanTry(() => { lanUsers.setPassword(id, pw); lan?.dropUser(id) }))
   ipcMain.handle('lan:removeUser', (_e, id) => lanTry(() => { lanUsers.remove(id); lan?.dropUser(id) }))
   ipcMain.handle('lan:generatePassword', () => lanUsers.generatePassword())

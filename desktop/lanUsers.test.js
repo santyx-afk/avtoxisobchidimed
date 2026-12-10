@@ -49,4 +49,25 @@ describe('lanUsers', () => {
     expect(store.verify('ikkinchi-2')).toBeNull()
     expect(store.generatePassword()).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}$/)
   })
+  it('hammaga parol: faqat paroli yo\'qlarga, har biri noyob, ochiq parol faqat javobda', () => {
+    const { store, raw } = mk()
+    store.add({ role: 'employee', name: 'Zohid', employee_id: 'e1', password: 'zohid-777' })
+    const created = store.addEmployeesBulk([
+      { employee_id: 'e1', name: 'Zohid' }, // allaqachon bor — o'tkazib yuboriladi
+      { employee_id: 'e2', name: 'Aliyeva Nigora' },
+      { employee_id: 'e3', name: 'Karimov Sardor' },
+      { employee_id: '', name: 'Xato' },
+    ])
+    expect(created.map((c) => c.employee_id)).toEqual(['e2', 'e3'])
+    expect(new Set(created.map((c) => c.password)).size).toBe(2)
+    for (const c of created) {
+      expect(c.password).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}$/)
+      expect(store.verify(c.password)).toMatchObject({ role: 'employee', employee_id: c.employee_id, name: c.name })
+      expect(JSON.stringify(raw())).not.toContain(c.password)
+    }
+    expect(store.verify('zohid-777')).toMatchObject({ employee_id: 'e1' })
+    // ikkinchi marta — hech kim qolmagan
+    expect(store.addEmployeesBulk([{ employee_id: 'e2', name: 'Aliyeva Nigora' }])).toEqual([])
+    expect(store.list().filter((u) => u.role === 'employee')).toHaveLength(3)
+  })
 })

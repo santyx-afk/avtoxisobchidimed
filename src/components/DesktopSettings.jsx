@@ -1,11 +1,12 @@
 // Windows ilova sozlamalari: terminal (ISAPI), parol, zaxira nusxa.
 import { useEffect, useState } from 'react'
-import { Radio, KeyRound, HardDriveDownload, CheckCircle2, Loader2, AlertTriangle, Save, Upload, BellRing, Send, Play, Network, Wand2, Bot, Copy, Landmark, RefreshCw, Download } from 'lucide-react'
+import { Radio, KeyRound, HardDriveDownload, CheckCircle2, Loader2, AlertTriangle, Save, Upload, BellRing, Send, Play, Network, Wand2, Bot, Copy, Landmark, RefreshCw, Download, Printer } from 'lucide-react'
 import { Field, ConfirmDialog, Modal } from './ui'
 import { desktopIsapi, desktopAuth, desktopBackup, desktopInfo, desktopAuto, desktopTelegram, desktopLan, desktopMcp, desktopOnec, desktopUpdate } from '../lib/desktop'
 import * as db from '../lib/db'
 import { runDesktopAutoFetch } from '../lib/autoFetchDesktop'
 import { formatDateTime } from '../lib/format'
+import { passwordSheetHtml, printHtml } from '../lib/passwordSheet'
 
 const Notice = ({ ok, children }) => (
   <p className={`mt-3 flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${ok ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-300'}`}>
@@ -580,6 +581,8 @@ function LanCard() {
   const [msg, setMsg] = useState(null)
   const [dialog, setDialog] = useState(null) // { title, withName, submit }
   const [confirm, setConfirm] = useState(null) // user
+  const [bulkAsk, setBulkAsk] = useState(false)
+  const [sheet, setSheet] = useState(null) // [{ employee_id, name, password }] — faqat shu oynada, saqlanmaydi
   const reload = async () => {
     const [st, us, emps] = await Promise.all([desktopLan.getStatus(), desktopLan.listUsers(), db.listEmployees()])
     setStatus(st)
@@ -602,6 +605,22 @@ function LanCard() {
   const orphanUsers = users.filter((u) => u.role === 'employee' && !employees.some((e) => e.id === u.employee_id))
   const openDialog = (title, withName, submit) => setDialog({ title, withName, submit: async (v) => { const r = await submit(v); if (r?.ok) reload(); return r } })
   const changePw = (u) => openDialog(`Parolni o'zgartirish — ${u.name}`, false, ({ password }) => desktopLan.setPassword(u.id, password))
+  const withoutPw = employees.filter((e) => e.is_active && !byEmp.has(e.id))
+  const address = status?.addresses?.length ? `http://${status.addresses[0]}:${status.port}` : ''
+
+  async function giveAll() {
+    setBulkAsk(false)
+    setMsg(null)
+    const r = await desktopLan.addEmployeesBulk(withoutPw.map((e) => ({ employee_id: e.id, name: e.name })))
+    if (!r?.ok) { setMsg({ ok: false, text: r?.error || 'Parollar yaratilmadi' }); return }
+    await reload()
+    if (r.result.length) setSheet(r.result)
+    else setMsg({ ok: true, text: 'Hamma faol xodimda parol bor' })
+  }
+  async function copySheet() {
+    const text = [...sheet].sort((a, b) => a.name.localeCompare(b.name)).map((r) => `${r.name} — ${r.password}`).join('\n')
+    try { await navigator.clipboard.writeText(`${address ? `${address}\n\n` : ''}${text}`); setMsg({ ok: true, text: 'Ro\'yxat nusxalandi' }) } catch (e) { setMsg({ ok: false, text: 'Nusxa olib bo\'lmadi' }) }
+  }
 
   if (!status) return null
   return (
@@ -641,7 +660,14 @@ function LanCard() {
           ))}
         </div>
         <div>
-          <p className="mb-2 font-medium text-slate-700 dark:text-slate-200">Xodimlar (faqat o'z davomati)</p>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="font-medium text-slate-700 dark:text-slate-200">Xodimlar (faqat o'z davomati)</p>
+            {withoutPw.length > 0 && (
+              <button className="btn-secondary btn-sm" onClick={() => setBulkAsk(true)} title="Paroli yo'q faol xodimlarga avtomatik parol va chop etiladigan varaqa">
+                Hammaga parol berish ({withoutPw.length})
+              </button>
+            )}
+          </div>
           <div className="max-h-72 overflow-y-auto">
             {empRows.map((e) => {
               const u = byEmp.get(e.id)
@@ -672,6 +698,41 @@ function LanCard() {
       {msg && <Notice ok={msg.ok}>{msg.text}</Notice>}
 
       <PasswordDialog open={!!dialog} title={dialog?.title} withName={dialog?.withName} onClose={() => setDialog(null)} onSubmit={(v) => dialog.submit(v)} />
+      <ConfirmDialog
+        open={bulkAsk}
+        onClose={() => setBulkAsk(false)}
+        onConfirm={giveAll}
+        title="Hammaga parol berish"
+        message={`Paroli yo'q ${withoutPw.length} ta faol xodimga avtomatik noyob parol yaratiladi. Keyin «ism — parol» varaqasi chiqadi: uni chop etib, qirqib tarqating. Parollar xeshlangan holda saqlanadi — varaqa faqat bir marta ko'rsatiladi.`}
+        confirmText="Ha, yaratish"
+        danger={false}
+      />
+      <Modal open={!!sheet} onClose={() => setSheet(null)} title={`Yangi parollar — ${sheet?.length || 0} ta xodim`} size="lg">
+        {sheet && (
+          <div className="space-y-3">
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              Bu oyna yopilgach parollarni qayta ko'rib bo'lmaydi (faqat yangisini berish mumkin). Avval chop eting yoki nusxa oling.
+            </p>
+            {!address && <p className="text-xs text-slate-500">Server o'chiq — varaqada manzil o'rniga namuna yoziladi. Avval serverni yoqsangiz, manzil ham chiqadi.</p>}
+            <div className="max-h-80 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
+              <table className="w-full text-sm">
+                <tbody>
+                  {[...sheet].sort((a, b) => a.name.localeCompare(b.name)).map((r) => (
+                    <tr key={r.employee_id} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
+                      <td className="px-3 py-1.5">{r.name}</td>
+                      <td className="px-3 py-1.5 text-right font-mono font-semibold tracking-wider">{r.password}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button className="btn-secondary" onClick={copySheet}><Copy className="h-4 w-4" /> Nusxa olish</button>
+              <button className="btn-primary" onClick={() => printHtml(passwordSheetHtml({ rows: sheet, address }))}><Printer className="h-4 w-4" /> Chop etish</button>
+            </div>
+          </div>
+        )}
+      </Modal>
       <ConfirmDialog
         open={!!confirm}
         onClose={() => setConfirm(null)}
