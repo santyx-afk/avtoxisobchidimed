@@ -415,3 +415,9 @@ Keyingi PR (`feat/keldi-ketti`): yangi xom format va Приход/Уход juftl
 - Zaxira: kunlik avtomatik (14 kun) + qo'lda saqlash/tiklash. Sinxron yo'q (foydalanuvchi talabi).
 - Build: `npm run dist:win` (CI: `.github/workflows/desktop.yml`, windows-latest). Xvfb ostida Electron smoke-test o'tgan; real Windows/terminalda tekshirilmagan.
 - Ma'lum cheklovlar: Inter shrifti Google'dan yuklanadi (offlaynda tizim shrifti); `.exe` imzolanmagan (SmartScreen ogohlantirishi); qo'lda tuzatishlar oyni terminaldan qayta olsa yo'qoladi (tasdiq so'raladi).
+
+
+## B12 — 1.1.1 tuzatishlari (10.12.2026)
+- **MCP:** `list_employees` endi `{ jami, employees: [...] }` qaytaradi (MCP `structuredContent` obyekt bo'lishi shart). Boshqa toollar allaqachon obyekt qaytaradi; `outputSchema` yo'q edi. `server.cjs` himoya: massiv yoki oddiy qiymat kelsa `{ result }` ga o'raladi. Test: `desktop/mcp/mcp.test.js`.
+- **Joriy oy:** `calcEmployeeSalary(..., today)` (standart — `localToday()`). Bugundan keyingi ish kunlari va bugun (kirish yo'q bo'lsa) «kelmagan» emas, ushlanmaydi; `expected_work_days` — bugungacha; izoh «Oy hali tugamagan: N ish kuni oldinda (dd.mm–dd.mm)». Kunlik stavka to'liq oy bo'yicha qoladi. O'tgan oylar o'zgarmagan. Test: `src/lib/currentMonth.test.js`.
+- **Avto-reliz:** `desktop.yml` — `main` ga push bo'lganda `package.json` versiyasi uchun `v<versiya>` relizi yo'q bo'lsa, exe yig'ilib Release avtomatik yaratiladi (`GITHUB_TOKEN`). Versiya: 1.1.1.

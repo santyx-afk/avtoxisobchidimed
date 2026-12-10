@@ -28,7 +28,9 @@ function createServer({ dataDir = DATA_DIR, getSource = () => pickSource(dataDir
       const src = await getSource()
       const data = await tool.run(src, args || {})
       const note = src.mode === 'file' ? '\n\n(Dastur yopiq — ma\'lumot diskdan o\'qildi, faqat o\'qish rejimi.)' : ''
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) + note }], structuredContent: data }
+      // MCP: structuredContent faqat JSON obyekt bo'ladi (massiv yoki oddiy qiymat emas)
+      const structured = data && typeof data === 'object' && !Array.isArray(data) ? data : { result: data }
+      return { content: [{ type: 'text', text: JSON.stringify(structured, null, 2) + note }], structuredContent: structured }
     } catch (e) {
       return { content: [{ type: 'text', text: `Xato: ${e.message || e}` }], isError: true }
     }

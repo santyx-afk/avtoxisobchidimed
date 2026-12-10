@@ -78,8 +78,23 @@ describe('Dastur yopiq — db.json dan faqat o\'qish', () => {
     const iss = parse(await srv.callTool('list_day_issues', { month: M }))
     expect(iss.kunlar.map((x) => x.muammo)).toEqual(['Приход 07:47 — Уход bosilmagan', 'Уход 18:08 — oldidan Приход yo\'q'])
     expect(parse(await srv.callTool('list_advances', { month: M }))).toMatchObject({ soni: 1, jami: 100000 })
-    expect(parse(await srv.callTool('list_employees', {})).map((e) => e.ism)).toEqual(['Narimbetov Alisher', 'Zohid Axmedov'])
-    expect(parse(await srv.callTool('list_employees', { include_inactive: true }))).toHaveLength(3)
+    const emps = parse(await srv.callTool('list_employees', {}))
+    expect(emps.jami).toBe(2)
+    expect(emps.employees.map((e) => e.ism)).toEqual(['Narimbetov Alisher', 'Zohid Axmedov'])
+    expect(parse(await srv.callTool('list_employees', { include_inactive: true })).employees).toHaveLength(3)
+  })
+  it('structuredContent har doim obyekt (massiv emas) — barcha o\'qish tool\'lari', async () => {
+    const calls = [
+      ['list_employees', {}], ['list_employees', { include_inactive: true }], ['get_month_report', { month: M }],
+      ['get_employee_salary', { month: M, employee: 'narimbetov' }], ['list_day_issues', { month: M }], ['list_advances', { month: M }],
+      ['fix_day', { employee: '1001', date: `${M}-03`, in: '07:47', out: '17:00', note: 'x' }],
+    ]
+    for (const [name, args] of calls) {
+      const r = await srv.callTool(name, args)
+      expect(r.isError, name).toBeFalsy()
+      expect(r.structuredContent !== null && typeof r.structuredContent === 'object' && !Array.isArray(r.structuredContent), name).toBe(true)
+      expect(JSON.parse(r.content[0].text.split('\n\n(Dastur')[0]), name).toEqual(r.structuredContent)
+    }
   })
   it('yozish: tasdiqsiz — faqat ko\'rsatadi; tasdiq bilan — dastur yopiqligi haqida xato, fayl o\'zgarmaydi', async () => {
     const dir = dataDir()

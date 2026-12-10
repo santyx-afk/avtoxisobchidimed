@@ -318,7 +318,17 @@ function listPoints(items, max = 8) {
  * Bitta ishchi uchun oylikni hisoblaydi.
  * @returns {{ summary: object, days: Array }}
  */
-export function calcEmployeeSalary({ employee, records = [], settings, advances = [], month, dayOverrides = null, adjustments = [], schedule = null }) {
+/** Mahalliy (kompyuter vaqti bo'yicha) bugungi sana — YYYY-MM-DD */
+export function localToday(now = new Date()) {
+  const p = (n) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`
+}
+
+/**
+ * today — bugungi sana (YYYY-MM-DD; testlar uchun). Joriy oyda bugundan keyingi kunlar (va kirishsiz bugun)
+ * «hali kelmagan» — na kelmagan, na ishlagan: jarima ham, kelgan kun ham emas. O'tgan oylar to'liq hisoblanadi.
+ */
+export function calcEmployeeSalary({ employee, records = [], settings, advances = [], month, dayOverrides = null, adjustments = [], schedule = null, today = null }) {
   // Har bir ishchi uchun: work_days va override sozlamalar bo'lsa ular,
   // aks holda global sozlamalar ishlatiladi.
   // dayOverrides — qo'lda tuzatilgan kunlar [{date, sessions, excuse?}] (xom/juftlik rejimi): shu kun smenasini almashtiradi;
@@ -376,8 +386,12 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   // smena grafigi (31): faqat smenali xodimlarda; grafikda bor, lekin kelmagan (sababsiz) kunlar
   const scheduleDates = shiftBased && Array.isArray(schedule) && schedule.length
     ? [...new Set(schedule.filter((d) => String(d).startsWith(`${month}-`)))].sort() : null
+  // joriy oy: bugundan keyingi kun yoki kirishsiz bugun — hali o'tmagan (kelmagan hisoblanmaydi)
+  const todayStr = today || localToday()
+  const isPending = (dateStr) => dateStr > todayStr || (dateStr === todayStr && shiftByDate.get(dateStr)?.inMin == null)
   const missedScheduled = scheduleDates
-    ? scheduleDates.filter((d) => shiftByDate.get(d)?.inMin == null && !excusedSet.has(d)) : []
+    ? scheduleDates.filter((d) => shiftByDate.get(d)?.inMin == null && !excusedSet.has(d) && !isPending(d)) : []
+  const pendingDates = []
   if (shiftBased) {
     workingDaysPresent = shifts.filter((s) => s.inMin != null).length
   } else {
@@ -385,13 +399,19 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
       const dateStr = `${month}-${String(d).padStart(2, '0')}`
       if (isRestDay(dateStr)) continue // dam olish yoki bayram — kutilgan ish kuni emas
       if (shiftByDate.get(dateStr)?.inMin != null) workingDaysPresent++
-      else if (!excusedSet.has(dateStr)) absentDates.push(dateStr)
+      else if (excusedSet.has(dateStr)) continue
+      else if (isPending(dateStr)) pendingDates.push(dateStr)
+      else absentDates.push(dateStr)
     }
   }
   // smenali: kutilgan smenalar — grafikdan (bo'lsa), aks holda ishchi sozlamasidan (kelmagan kun jarimasi yo'q)
+  // fix/kunbay: kunlik stavka butun oy ish kunlari bo'yicha (oy o'rtasida ham bir kun narxi o'zgarmaydi)
   const expected = shiftBased
     ? (scheduleDates ? scheduleDates.length : (Number(employee.duty_days) || 10))
-    : workingDaysPresent + absentDates.length + excusedSet.size
+    : workingDaysPresent + absentDates.length + excusedSet.size + pendingDates.length
+  // ko'rsatish uchun «kutilgan»: joriy oyda — bugungacha bo'lgan ish kunlari
+  const expectedToDate = shiftBased ? expected
+    : expected - pendingDates.length - excusedDates.filter((x) => x.date > todayStr).length
 
   // --- Kunlik hisob (attendance + soatlar) ---
   const days = []
@@ -528,7 +548,8 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
       dailyRate = expected > 0 ? baseSalary / expected : 0
     }
     const hourlyEquiv = scheduledHours > 0 ? dailyRate / scheduledHours : 0
-    calculatedSalary = round(dailyRate * paidShifts)
+    // hali o'tmagan kunlar ushlanmaydi: joriy oyda oylik «bugungacha kelmaganlar ayirilgan» holda ko'rsatiladi
+    calculatedSalary = round(dailyRate * (paidShifts + pendingDates.length))
     absenceDeduction = round(dailyRate * absentDates.length)
     overtimePay = round((overtimeMinutes / 60) * hourlyEquiv * otMult)
     weekendPay = round((weekendMinutes / 60) * hourlyEquiv * weMult)
@@ -564,6 +585,12 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   }
   if (missedScheduled.length) {
     notes.push(`Grafikda bor, lekin kelmagan: ${missedScheduled.length} smena (${missedScheduled.map(formatDateShort).join(', ')})`)
+  }
+  if (pendingDates.length) {
+    const range = pendingDates.length > 1
+      ? `${formatDateShort(pendingDates[0])}–${formatDateShort(pendingDates[pendingDates.length - 1])}`
+      : formatDateShort(pendingDates[0])
+    notes.push(`Oy hali tugamagan: ${pendingDates.length} ish kuni oldinda (${range}) — kelmagan hisoblanmadi, ushlanmadi`)
   }
   for (const a of adjustments) {
     const why = a.reason ? ` (${a.reason})` : ''
@@ -610,7 +637,7 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   const summary = {
     employee_id: employee.id,
     work_days: presentDaysTotal,
-    expected_work_days: expected,
+    expected_work_days: expectedToDate,
     total_hours: totalHours,
     regular_hours: regularHours,
     overtime_hours: overtimeHours,
