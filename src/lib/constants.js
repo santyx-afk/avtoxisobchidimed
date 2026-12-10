@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS = {
   overtime_multiplier: 1.5, // qo'shimcha ish soati koeffitsienti
   weekend_multiplier: 2, // dam olish kuni koeffitsienti
   weekend_days: [0], // 0=Yakshanba, 6=Shanba (bir nechta bo'lishi mumkin)
+  min_shift_minutes: 60, // shundan qisqa smena (juftlik) kun hisoblanmaydi (daqiqa; 0 — o'chirilgan)
   holidays: [], // bayram kunlari ['YYYY-MM-DD', ...] — jarima qilinmaydi, haq to'lanadi
   rate_groups: [], // guruh stavkalari (tungi/kunduzgi hamshira, farrosh...): [{id,name,type,amount,employee_ids}]
   locked_months: [], // qulflangan (yopilgan) oylar ['YYYY-MM', ...] — o'zgartirib bo'lmaydi
@@ -62,7 +63,7 @@ export const DAY_ISSUE = {
   ORPHAN_OUT: 'orphan_out', // oldidan Приход yo'q Уход
   ORPHAN_BREAK: 'orphan_break', // juftlanmagan tanaffus punchi
   ONLY_NONE: 'only_none', // kunda faqat «Нет» punchlar
-  SHORT: 'short', // 1 daqiqadan qisqa juftlik
+  SHORT: 'short', // minimal smenadan (min_shift_minutes) qisqa juftlik — kun hisoblanmaydi
   MANUAL: 'manual', // kun qo'lda tuzatilgan
 }
 
@@ -71,6 +72,6 @@ export const DAY_ISSUE_LABEL = {
   orphan_out: "Приход'siz Уход",
   orphan_break: 'Tanaffus juftlanmadi',
   only_none: 'Faqat «Нет»',
-  short: 'Juda qisqa juftlik',
+  short: 'Juda qisqa smena',
   manual: "Qo'lda tuzatilgan",
 }

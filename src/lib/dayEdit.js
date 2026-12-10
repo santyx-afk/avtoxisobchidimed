@@ -54,6 +54,7 @@ export function editPairFor(day) {
     if (i.type === 'unclosed_in') return { in: stampOf(date, i.at), out: '' }
     if (i.type === 'orphan_out') return { in: '', out: stampOf(date, i.at) }
     if (i.type === 'only_none' && i.at != null) return { in: stampOf(date, i.at), out: stampOf(date, i.last) }
+    if (i.type === 'short' && i.at != null && i.last != null) return { in: stampOf(date, i.at), out: stampOf(date, i.last) }
   }
   return { in: '', out: '' }
 }
@@ -66,7 +67,9 @@ export function issueDetail(issue) {
     case 'only_none': return issue.at == null ? 'Faqat «Нет» punchlar'
       : `Faqat «Нет»: birinchi ${hm(issue.at)}, oxirgi ${hm(issue.last)} (${issue.count} ta)`
     case 'orphan_break': return `Tanaffus punchi ${hm(issue.at)} juftlanmadi`
-    case 'short': return `1 daqiqadan qisqa juftlik (${hm(issue.at)})`
+    case 'short': return issue.last != null
+      ? `Juda qisqa smena ${hm(issue.at)}–${hm(issue.last)}${issue.minutes != null ? ` (${issue.minutes} daq)` : ''}`
+      : `1 daqiqadan qisqa juftlik (${hm(issue.at)})`
     default: return issue.type
   }
 }

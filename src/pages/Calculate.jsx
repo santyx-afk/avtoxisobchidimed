@@ -197,6 +197,7 @@ export default function Calculate() {
         allDays: computed.allDays,
         allSummaries: computed.allSummaries,
         settings: st,
+        rawRecords: view.parsedRecords,
       })
       await rememberPersonIds(computed.learnedPersonIds)
       setView(buildView({ ...computed, report, month: view.month, warnings: view.warnings, fileInfo: view.fileInfo }, view.parsedRecords))

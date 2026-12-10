@@ -57,6 +57,7 @@ export default function Settings() {
       grace_period_min: Number(form.grace_period_min) || 0,
       overtime_multiplier: Number(form.overtime_multiplier) || 1,
       weekend_multiplier: Number(form.weekend_multiplier) || 1,
+      min_shift_minutes: Math.max(0, Number(form.min_shift_minutes ?? 60) || 0),
       weekend_days: form.weekend_days,
       holidays: form.holidays || [],
       })
@@ -108,6 +109,9 @@ export default function Settings() {
             </Field>
             <Field label="Dam olish koeffitsienti" hint="masalan 2x">
               <input type="number" step="0.1" min="1" className="input tabular" value={form.weekend_multiplier} onChange={(e) => set('weekend_multiplier', e.target.value)} />
+            </Field>
+            <Field label="Minimal smena (daqiqa)" hint="shundan qisqa smena kun hisoblanmaydi (0 — o'chiq)">
+              <input type="number" min="0" className="input tabular" value={form.min_shift_minutes ?? 60} onChange={(e) => set('min_shift_minutes', e.target.value)} />
             </Field>
           </div>
         </div>

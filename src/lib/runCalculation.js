@@ -16,6 +16,7 @@ const TERM_KEYS = [
 ]
 const SETTING_KEYS = [
   'late_penalty_per_min', 'grace_period_min', 'overtime_multiplier', 'weekend_multiplier', 'weekend_days', 'holidays',
+  'min_shift_minutes',
 ]
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj?.[k] !== undefined).map((k) => [k, obj[k]]))
 export const employeeTerms = (employee) => pick(employee, TERM_KEYS)
@@ -31,8 +32,25 @@ export async function loadAdvancesByEmployee(month) {
   return map
 }
 
+/** Xom punch yozuvining saqlanadigan qismi (qayta juftlash va audit uchun) */
+export const slimPunch = (r) => ({ personId: r.personId || '', name: r.name || '', date: r.date, time: r.time, state: r.state })
+
+/** Faqat xom (Приход/Уход) yozuvlar saqlanadi; Punch Report formatida — hech narsa */
+export async function storeRawPunches(month, records) {
+  if (!records?.some((r) => r?.state)) return
+  try {
+    await db.saveRawPunches(month, records.map(slimPunch))
+  } catch (e) {
+    console.warn('Xom punchlar saqlanmadi:', e?.message) // hisobot saqlangan, faqat qayta juftlash imkoni yo'q
+  }
+}
+
+const hasManual = (a) => (a.issues || []).some((i) => i.type === DAY_ISSUE.MANUAL)
+
 /**
  * Mavjud oyni saqlangan attendance yozuvlaridan qayta hisoblaydi.
+ * Oy uchun xom punchlar saqlangan bo'lsa, juftliklar ulardan qaytadan quriladi (yangi juftlash qoidalari
+ * qo'llanadi); qo'lda tuzatilgan kunlar saqlanib qoladi.
  * useCurrent=false (masalan avans o'zgargach) — hisob paytidagi shartlar (snapshot) saqlanadi,
  * faqat avanslar yangilanadi. useCurrent=true («Qayta hisoblash» tugmasi) — ishchilarning
  * hozirgi oyligi/jadvali va hozirgi sozlamalar qo'llanadi.
@@ -43,17 +61,30 @@ export async function recalculateMonth(month, { useCurrent = false, dayOverrides
   if (await isMonthLocked(month)) return false // qulflangan oy — o'zgartirilmaydi
   const report = await db.getReportByMonth(month)
   if (!report) return false
-  const [employees, currentSettings, attendance, existing, advancesByEmployee] = await Promise.all([
+  const [employees, currentSettings, attendance, existing, advancesByEmployee, rawPunches] = await Promise.all([
     db.listEmployees(),
     db.getSettings(),
     db.getAttendanceByReport(report.id),
     db.getCalculationsByReport(report.id),
     loadAdvancesByEmployee(month),
+    db.getRawPunches ? db.getRawPunches(month).catch(() => null) : null,
   ])
 
+  // Qo'lda tuzatilgan kunlar: avvalgilari (attendance dagi «Qo'lda tuzatilgan») + yangilari
+  const overridesByEmp = new Map()
+  const addOverride = (employeeId, date, sessions) => {
+    if (!overridesByEmp.has(employeeId)) overridesByEmp.set(employeeId, new Map())
+    overridesByEmp.get(employeeId).set(date, { date, sessions: sessions || [] })
+  }
+  for (const a of attendance) if (Array.isArray(a.sessions) && hasManual(a)) addOverride(a.employee_id, a.date, a.sessions)
+  for (const o of dayOverrides || []) addOverride(o.employeeId, o.date, o.sessions)
+
+  const fromRaw = Array.isArray(rawPunches) && rawPunches.some((r) => r?.state)
   // Saqlangan attendance allaqachon smena sanasiga bog'langan (tungi smena uchun muhim)
   const byEmp = new Map()
-  for (const a of attendance) {
+  if (fromRaw) {
+    for (const [id, recs] of matchRecords(rawPunches, employees).byEmployee) byEmp.set(id, recs)
+  } else for (const a of attendance) {
     if (!byEmp.has(a.employee_id)) byEmp.set(a.employee_id, [])
     byEmp.get(a.employee_id).push({
       date: a.date,
@@ -65,13 +96,7 @@ export async function recalculateMonth(month, { useCurrent = false, dayOverrides
       ...(Array.isArray(a.sessions) ? { sessions: a.sessions, issues: a.issues || [] } : {}),
     })
   }
-  // Qo'lda tuzatilgan kunlar: shu kun juftliklari almashtiriladi, eski izohlar («Ketaman bosilmagan» va h.k.) o'chadi
-  for (const o of dayOverrides || []) {
-    const rest = (byEmp.get(o.employeeId) || []).filter((r) => r.date !== o.date)
-    rest.push({ date: o.date, dayOfWeek: '', sessions: o.sessions, issues: [{ type: DAY_ISSUE.MANUAL, at: null }], anchored: true })
-    byEmp.set(o.employeeId, rest)
-  }
-  const sessionMode = !!dayOverrides?.length || attendance.some((a) => Array.isArray(a.sessions))
+  const sessionMode = fromRaw || !!dayOverrides?.length || attendance.some((a) => Array.isArray(a.sessions))
   const prevByEmp = new Map(existing.map((c) => [c.employee_id, c]))
   const useSnapshot = !useCurrent && report.settings_snapshot
   const settings = useSnapshot ? { ...currentSettings, ...report.settings_snapshot } : currentSettings
@@ -80,8 +105,9 @@ export async function recalculateMonth(month, { useCurrent = false, dayOverrides
   const dayRows = []
   for (const employee of employees) {
     const prev = prevByEmp.get(employee.id)
+    const overrides = overridesByEmp.has(employee.id) ? [...overridesByEmp.get(employee.id).values()] : null
     // Faylda yozuvi bor yoki avval hisoblangan (faylda yo'q, "kelmagan") ishchilar
-    if (!byEmp.has(employee.id) && !prev) continue
+    if (!byEmp.has(employee.id) && !prev && !overrides) continue
     const emp = !useCurrent && prev?.employee_snapshot ? { ...employee, ...prev.employee_snapshot } : employee
     const { summary, days } = calcEmployeeSalary({
       employee: emp,
@@ -89,7 +115,10 @@ export async function recalculateMonth(month, { useCurrent = false, dayOverrides
       settings,
       advances: advancesByEmployee.get(employee.id) || [],
       month,
+      dayOverrides: overrides,
     })
+    // Nofaol ishchi: shu oyda ishlagan kuni bo'lmasa hisoblanmaydi (ishlagan bo'lsa — haqi saqlanadi)
+    if (!employee.is_active && !(summary.work_days > 0)) continue
     dayRows.push(...days)
     summaries.push({ ...summary, employee_snapshot: employeeTerms(emp) })
   }
@@ -221,9 +250,13 @@ export function reportWarnings(parsed, computed) {
   return warnings
 }
 
-/** Hisoblangan natijalarni DB ga saqlaydi: oyiga bitta report, bitta tranzaksiyada */
-export async function saveReport({ month, fileName, source, allDays, allSummaries, settings }) {
+/**
+ * Hisoblangan natijalarni DB ga saqlaydi: oyiga bitta report, bitta tranzaksiyada.
+ * rawRecords — fayldagi xom punchlar (Приход/Уход formatida): qayta juftlash uchun alohida saqlanadi.
+ */
+export async function saveReport({ month, fileName, source, allDays, allSummaries, settings, rawRecords = null }) {
   await assertMonthUnlocked(month)
+  await storeRawPunches(month, rawRecords)
   return db.saveMonthReport({
     month,
     file_name: fileName,
@@ -278,6 +311,7 @@ export async function processIvmsFile({ html, fileName, source = 'manual', expec
     allDays: computed.allDays,
     allSummaries: computed.allSummaries,
     settings,
+    rawRecords: parsed.records,
   })
   await rememberPersonIds(computed.learnedPersonIds)
 

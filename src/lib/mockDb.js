@@ -26,6 +26,9 @@ function emptyState() {
 let storage = {
   read: () => localStorage.getItem(DB_KEY),
   write: (text) => localStorage.setItem(DB_KEY, text),
+  // qo'shimcha fayllar (masalan oyning xom punchlari) — asosiy bazadan alohida
+  readFile: (name) => localStorage.getItem(`${DB_KEY}-${name}`),
+  writeFile: (name, text) => localStorage.setItem(`${DB_KEY}-${name}`, text),
 }
 export function setStorage(adapter) {
   storage = adapter
@@ -299,6 +302,30 @@ export async function deleteAdvance(id) {
   const s = load()
   s.advances = s.advances.filter((a) => a.id !== id)
   save(s)
+}
+
+// ---------- Xom punchlar (oy bo'yicha alohida fayl: punches-YYYY-MM) ----------
+const punchesFile = (month) => {
+  if (!/^\d{4}-\d{2}$/.test(String(month))) throw new Error("Oy noto'g'ri")
+  return `punches-${month}`
+}
+
+export async function saveRawPunches(month, punches) {
+  if (!storage.writeFile) return
+  const res = storage.writeFile(punchesFile(month), JSON.stringify({ month, saved_at: new Date().toISOString(), punches }))
+  if (res && res.ok === false) throw new Error(res.error || 'Punchlar saqlanmadi')
+}
+
+export async function getRawPunches(month) {
+  if (!storage.readFile) return null
+  const text = storage.readFile(punchesFile(month))
+  if (!text) return null
+  try {
+    const parsed = JSON.parse(text)
+    return Array.isArray(parsed?.punches) ? parsed.punches : null
+  } catch (e) {
+    return null
+  }
 }
 
 // DEMO ma'lumotlarni tozalash (Sozlamalar sahifasidan)

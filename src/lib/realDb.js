@@ -202,6 +202,19 @@ export async function replaceCalculationsForReport(reportId, records, settingsSn
 }
 
 /** Barcha hisobotlar natijalari (tarix grafigi uchun — faqat yig'indiga kerakli ustunlar) */
+// Xom punchlar oy bo'yicha settings jadvalida (kalit `punches:YYYY-MM`) saqlanadi — sxema o'zgarmaydi
+export async function saveRawPunches(month, punches) {
+  const { error } = await supabase.from('settings')
+    .upsert({ key: `punches:${month}`, value: { month, saved_at: new Date().toISOString(), punches } })
+  check(error)
+}
+
+export async function getRawPunches(month) {
+  const { data, error } = await supabase.from('settings').select('value').eq('key', `punches:${month}`).maybeSingle()
+  check(error)
+  return Array.isArray(data?.value?.punches) ? data.value.punches : null
+}
+
 export async function listCalculationTotals() {
   return selectAll('salary_calculations', (q) => q,
     'id,report_id,net_salary,base_salary,late_count,total_late_minutes,overtime_hours,total_hours,advance_deduction,difference')
