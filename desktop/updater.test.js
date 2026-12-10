@@ -47,19 +47,49 @@ describe('updater (30)', () => {
     expect(up.parseLatestYml(yml)).toEqual({ version: '1.2.0', path: 'Dimed-Salary-Setup-1.2.0.exe', sha512: 'QkJC==' })
   })
 
-  it('checkForUpdate: yangi bor / yo\'q / release yo\'q (404)', async () => {
-    const f = (body, status) => async (url, opts) => {
-      expect(url).toBe(up.API_LATEST)
+  const YML = [
+    'version: 1.2.0',
+    'files:',
+    '  - url: Dimed-Salary-Setup-1.2.0.exe',
+    '    sha512: QkJC==',
+    '    size: 11',
+    'path: Dimed-Salary-Setup-1.2.0.exe',
+    'sha512: QkJC==',
+    "releaseDate: '2026-12-10T10:00:00.000Z'",
+  ].join('\n')
+
+  it('checkForUpdate: latest.yml orqali (API\'siz) — yangi bor / yo\'q / reliz yo\'q (404)', async () => {
+    const calls = []
+    const f = (body, status = 200) => async (url, opts) => {
+      calls.push(url)
       expect(opts.headers['User-Agent']).toBeTruthy()
-      return resp(JSON.stringify(body), { status })
+      return resp(body, { status })
+    }
+    const a = await up.checkForUpdate('1.1.0', { fetchImpl: f(YML) })
+    expect(a).toMatchObject({ current: '1.1.0', latest: '1.2.0', available: true })
+    expect(a.release).toMatchObject({
+      name: 'Dimed-Salary-Setup-1.2.0.exe',
+      url: `https://github.com/${up.REPO}/releases/download/v1.2.0/Dimed-Salary-Setup-1.2.0.exe`,
+      size: 11,
+      sha512: 'QkJC==',
+      publishedAt: '2026-12-10T10:00:00.000Z',
+    })
+    expect(calls).toEqual([up.YML_LATEST])
+    expect((await up.checkForUpdate('1.2.0', { fetchImpl: f(YML) })).available).toBe(false)
+    expect(await up.checkForUpdate('1.0.0', { fetchImpl: f('Not Found', 404) })).toMatchObject({ available: false, latest: null })
+  })
+
+  it('checkForUpdate: latest.yml bo\'lmasa API\'ga o\'tadi; API limiti (403) tushunarli xato', async () => {
+    const f = (apiBody, apiStatus = 200, headers = {}) => async (url) => {
+      if (url === up.YML_LATEST) return resp('server xato', { status: 500 })
+      expect(url).toBe(up.API_LATEST)
+      return resp(JSON.stringify(apiBody), { status: apiStatus, headers })
     }
     const a = await up.checkForUpdate('1.1.0', { fetchImpl: f(release()) })
-    expect(a).toMatchObject({ current: '1.1.0', latest: '1.2.0', available: true })
-    const b = await up.checkForUpdate('1.2.0', { fetchImpl: f(release()) })
-    expect(b.available).toBe(false)
-    const c = await up.checkForUpdate('1.0.0', { fetchImpl: f({ message: 'Not Found' }, 404) })
-    expect(c).toMatchObject({ available: false, latest: null })
-    await expect(up.checkForUpdate('1.0.0', { fetchImpl: f({}, 500) })).rejects.toThrow('500')
+    expect(a).toMatchObject({ latest: '1.2.0', available: true })
+    await expect(up.checkForUpdate('1.0.0', { fetchImpl: f({}, 403, { 'x-ratelimit-remaining': '0' }) })).rejects.toThrow('limiti')
+    const offline = async () => { throw new Error('ENOTFOUND') }
+    await expect(up.checkForUpdate('1.0.0', { fetchImpl: offline })).rejects.toThrow('ENOTFOUND')
   })
 
   it('downloadUpdate: sha512 to\'g\'ri — saqlanadi, noto\'g\'ri — o\'chiriladi', async () => {

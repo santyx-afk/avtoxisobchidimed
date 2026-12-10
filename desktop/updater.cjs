@@ -6,6 +6,10 @@ const crypto = require('node:crypto')
 
 const REPO = 'santyx-afk/avtoxisobchidimed'
 const API_LATEST = `https://api.github.com/repos/${REPO}/releases/latest`
+// API'siz yo'l: github.com eng so'nggi relizning latest.yml'iga yo'naltiradi. API'dagi 60 so'rov/soat (IP bo'yicha)
+// limitiga tushmaydi — klinika internetida IP umumiy bo'lsa API 403 qaytaradi.
+const YML_LATEST = `https://github.com/${REPO}/releases/latest/download/latest.yml`
+const downloadUrl = (version, name) => `https://github.com/${REPO}/releases/download/v${version}/${encodeURIComponent(name)}`
 const UA = 'Dimed-Salary-Updater'
 
 /** "v1.2.3" / "1.2.3-beta" → [1,2,3]; noto'g'ri bo'lsa null */
@@ -33,6 +37,25 @@ function parseLatestYml(text) {
   return { version: pick('version'), path: pick('path'), sha512: pick('sha512') }
 }
 
+/** latest.yml → pickRelease bilan bir xil shakldagi reliz (yoki null) */
+function releaseFromYml(text) {
+  const info = parseLatestYml(text)
+  if (!parseVersion(info.version) || !info.path || !/\.exe$/i.test(info.path)) return null
+  const size = String(text).match(/^\s*size:\s*(\d+)\s*$/m)
+  const date = String(text).match(/^releaseDate:\s*['"]?([^'"\r\n]+)['"]?\s*$/m)
+  const version = info.version.replace(/^v/, '')
+  return {
+    version,
+    name: info.path,
+    url: downloadUrl(version, info.path),
+    size: size ? Number(size[1]) : 0,
+    notes: '',
+    publishedAt: date ? date[1].trim() : null,
+    ymlUrl: downloadUrl(version, 'latest.yml'),
+    sha512: info.sha512 || null,
+  }
+}
+
 /**
  * GitHub release javobidan Windows o'rnatuvchisini tanlaydi.
  * → { version, name, url, size, notes, publishedAt, ymlUrl } yoki null
@@ -56,20 +79,34 @@ function pickRelease(release) {
 
 /** Yangi versiya bormi: { current, latest, available, release } */
 async function checkForUpdate(currentVersion, { fetchImpl = fetch, timeoutMs = 15000 } = {}) {
+  const result = (release) => {
+    const latest = release?.version || null
+    return { current: currentVersion, latest, available: Boolean(release && compareVersions(latest, currentVersion) > 0), release }
+  }
+  // 1) latest.yml (API limiti yo'q)
+  let ymlError = null
+  try {
+    const res = await fetchImpl(YML_LATEST, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(timeoutMs) })
+    if (res.status === 404) return result(null)
+    if (!res.ok) throw new Error(`GitHub javobi: ${res.status}`)
+    const release = releaseFromYml(await res.text())
+    if (!release) throw new Error("latest.yml o'qilmadi")
+    return result(release)
+  } catch (e) {
+    ymlError = e
+  }
+  // 2) zaxira yo'l: GitHub API
   const res = await fetchImpl(API_LATEST, {
     headers: { 'User-Agent': UA, Accept: 'application/vnd.github+json' },
     signal: AbortSignal.timeout(timeoutMs),
   })
-  if (res.status === 404) return { current: currentVersion, latest: null, available: false, release: null }
-  if (!res.ok) throw new Error(`GitHub javobi: ${res.status}`)
-  const release = pickRelease(await res.json())
-  const latest = release?.version || null
-  return {
-    current: currentVersion,
-    latest,
-    available: Boolean(release && compareVersions(latest, currentVersion) > 0),
-    release,
+  if (res.status === 404) return result(null)
+  if (!res.ok) {
+    const limited = (res.status === 403 || res.status === 429) && res.headers?.get?.('x-ratelimit-remaining') === '0'
+    const why = limited ? " (so'rovlar limiti — 1 soatdan keyin qayta urinib ko'ring)" : ''
+    throw new Error(`GitHub javobi: ${res.status}${why}; ${ymlError?.message || ''}`.replace(/; $/, ''))
   }
+  return result(pickRelease(await res.json()))
 }
 
 function sha512File(file) {
@@ -94,8 +131,8 @@ async function verifyDownload(file, { size, sha512 } = {}) {
 async function downloadUpdate(release, dir, { fetchImpl = fetch, onProgress } = {}) {
   if (!release?.url) throw new Error('Yuklab olinadigan fayl topilmadi')
   fs.mkdirSync(dir, { recursive: true })
-  let sha512 = null
-  if (release.ymlUrl) {
+  let sha512 = release.sha512 || null
+  if (!sha512 && release.ymlUrl) {
     const y = await fetchImpl(release.ymlUrl, { headers: { 'User-Agent': UA } })
     if (y.ok) {
       const info = parseLatestYml(await y.text())
@@ -140,11 +177,13 @@ const INSTALL_ARGS = ['/S', '--updated', '--force-run']
 module.exports = {
   REPO,
   API_LATEST,
+  YML_LATEST,
   INSTALL_ARGS,
   parseVersion,
   compareVersions,
   parseLatestYml,
   pickRelease,
+  releaseFromYml,
   checkForUpdate,
   verifyDownload,
   downloadUpdate,

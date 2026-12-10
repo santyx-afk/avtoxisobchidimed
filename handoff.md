@@ -421,3 +421,9 @@ Keyingi PR (`feat/keldi-ketti`): yangi xom format va Приход/Уход juftl
 - **MCP:** `list_employees` endi `{ jami, employees: [...] }` qaytaradi (MCP `structuredContent` obyekt bo'lishi shart). Boshqa toollar allaqachon obyekt qaytaradi; `outputSchema` yo'q edi. `server.cjs` himoya: massiv yoki oddiy qiymat kelsa `{ result }` ga o'raladi. Test: `desktop/mcp/mcp.test.js`.
 - **Joriy oy:** `calcEmployeeSalary(..., today)` (standart — `localToday()`). Bugundan keyingi ish kunlari va bugun (kirish yo'q bo'lsa) «kelmagan» emas, ushlanmaydi; `expected_work_days` — bugungacha; izoh «Oy hali tugamagan: N ish kuni oldinda (dd.mm–dd.mm)». Kunlik stavka to'liq oy bo'yicha qoladi. O'tgan oylar o'zgarmagan. Test: `src/lib/currentMonth.test.js`.
 - **Avto-reliz:** `desktop.yml` — `main` ga push bo'lganda `package.json` versiyasi uchun `v<versiya>` relizi yo'q bo'lsa, exe yig'ilib Release avtomatik yaratiladi (`GITHUB_TOKEN`). Versiya: 1.1.1.
+
+## B13 — 1.1.2: yangilanish tekshiruvi 403 (10.12.2026)
+- Muammo: 1.1.0 da «GitHub javobi: 403». Sabab — GitHub API autentifikatsiyasiz 60 so'rov/soat (IP bo'yicha); umumiy IP'da limit tugaydi.
+- Yechim (`desktop/updater.cjs`): avval `https://github.com/<repo>/releases/latest/download/latest.yml` (API emas, limit yo'q) — versiya, exe nomi, hajm, sha512 shu fayldan; exe `releases/download/v<versiya>/<nom>` dan. Bu yo'l ishlamasa — API (zaxira); limit xatosi tushunarli matn bilan.
+- Haqiqiy GitHub'da tekshirildi: 1.1.0 → 1.1.1 topildi, 82 MB yuklandi, sha512 mos.
+- 1.1.0 dagi eski tekshiruv API'ga bog'liq — 1.1.2 ni bir marta qo'lda o'rnatish kerak bo'lishi mumkin.
