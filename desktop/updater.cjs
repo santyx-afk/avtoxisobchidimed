@@ -109,10 +109,16 @@ async function checkForUpdate(currentVersion, { fetchImpl = fetch, timeoutMs = 1
   return result(pickRelease(await res.json()))
 }
 
+// Natija fayl yopilgandan keyin ('close') qaytadi: Windows'da ochiq fayl o'chirilsa/nomi o'zgartirilsa, u qolib ketadi.
 function sha512File(file) {
   return new Promise((resolve, reject) => {
     const h = crypto.createHash('sha512')
-    fs.createReadStream(file).on('data', (c) => h.update(c)).on('error', reject).on('end', () => resolve(h.digest('base64')))
+    let digest = null
+    fs.createReadStream(file)
+      .on('data', (c) => h.update(c))
+      .on('error', reject)
+      .on('end', () => { digest = h.digest('base64') })
+      .on('close', () => (digest === null ? reject(new Error("Faylni o'qib bo'lmadi")) : resolve(digest)))
   })
 }
 
@@ -159,7 +165,8 @@ async function downloadUpdate(release, dir, { fetchImpl = fetch, onProgress } = 
       onProgress?.({ received, total })
     }
   } finally {
-    await new Promise((r) => out.end(r))
+    // 'finish' emas, 'close' — fayl dastagi yopilmaguncha Windows'da uni o'chirib/ko'chirib bo'lmaydi
+    await new Promise((resolve, reject) => { out.once('close', resolve); out.once('error', reject); out.end() })
   }
   try {
     await verifyDownload(part, { size: release.size, sha512 })
