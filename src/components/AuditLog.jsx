@@ -6,6 +6,14 @@ import { formatDateTime, formatDate } from '../lib/format'
 const ACTION_LABEL = {
   day_fix: 'Kun tuzatildi',
   day_fix_remove: 'Tuzatish bekor qilindi',
+  fix_request_reject: "Xodim so'rovi rad etildi",
+  'lan:createEmployee': "Xodim qo'shildi (LAN)",
+  'lan:updateEmployee': "Xodim o'zgartirildi (LAN)",
+  'lan:deleteEmployee': "Xodim o'chirildi (LAN)",
+  'lan:updateSettings': "Sozlamalar o'zgartirildi (LAN)",
+  'lan:createAdvance': "Avans qo'shildi (LAN)",
+  'lan:deleteAdvance': "Avans o'chirildi (LAN)",
+  'lan:updateFixRequest': "So'rov holati (LAN)",
 }
 
 /** O'zgarishlar jurnali: kim, qachon, nimani o'zgartirdi (oxirgi yozuvlar) */
@@ -20,7 +28,7 @@ export default function AuditLog({ limit = 100 }) {
       <h2 className="mb-1 flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">
         <History className="h-4 w-4 text-brand-500" /> O'zgarishlar jurnali
       </h2>
-      <p className="mb-3 text-xs text-slate-500">Qo'lda tuzatishlar: kim, qachon, nima (oldin → keyin). Oxirgi {limit} ta.</p>
+      <p className="mb-3 text-xs text-slate-500">Qo'lda tuzatishlar va lokal tarmoqdagi o'zgarishlar: kim, qachon, nima. Oxirgi {limit} ta.</p>
       {!rows ? <p className="text-sm text-slate-400">Yuklanmoqda…</p> : rows.length === 0 ? (
         <p className="text-sm text-slate-400">Hali yozuv yo'q</p>
       ) : (

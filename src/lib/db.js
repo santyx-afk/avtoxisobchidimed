@@ -1,19 +1,21 @@
 // Ma'lumotlar qatlami — Supabase sozlangan bo'lsa real DB, aks holda DEMO (localStorage).
 // Barcha sahifalar faqat shu modul orqali ma'lumot oladi.
-import { isSupabaseConfigured, IS_DESKTOP } from './config'
+import { isSupabaseConfigured, IS_DESKTOP, IS_LAN } from './config'
 import * as mock from './mockDb'
 import * as real from './realDb'
+import { lanDb } from './lanDb'
 import { desktopStorage } from './desktop'
 
 // Windows ilovada ma'lumotlar diskdagi faylda (mockDb, faqat saqlash joyi boshqa)
 if (IS_DESKTOP) mock.setStorage(desktopStorage)
 
-const impl = isSupabaseConfigured ? real : mock
+// LAN brauzerda — har chaqiruv HTTP orqali Windows ilovadagi shu modulga boradi (yozuvchi bitta)
+const impl = IS_LAN ? lanDb : isSupabaseConfigured ? real : mock
 
-export const IS_DEMO = !isSupabaseConfigured && !IS_DESKTOP
+export const IS_DEMO = !isSupabaseConfigured && !IS_DESKTOP && !IS_LAN
 
-// Windows ilovada demo ishchilar yaratilmaydi — baza bo'sh boshlanadi
-export const seedIfEmpty = IS_DESKTOP ? () => {} : impl.seedIfEmpty
+// Windows ilovada (va LAN da) demo ishchilar yaratilmaydi — baza bo'sh boshlanadi
+export const seedIfEmpty = IS_DESKTOP || IS_LAN ? () => {} : impl.seedIfEmpty
 export const registerDemoReportBuilder = impl.registerDemoReportBuilder
 export const resetDemoData = impl.resetDemoData
 
@@ -54,3 +56,7 @@ export const listAdvances = impl.listAdvances
 export const getAdvancesByEmployeeMonth = impl.getAdvancesByEmployeeMonth
 export const createAdvance = impl.createAdvance
 export const deleteAdvance = impl.deleteAdvance
+
+export const listFixRequests = impl.listFixRequests
+export const createFixRequest = impl.createFixRequest
+export const updateFixRequest = impl.updateFixRequest

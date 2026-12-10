@@ -28,6 +28,21 @@ contextBridge.exposeInMainWorld('dimed', {
       return () => ipcRenderer.removeListener('isapi:progress', handler)
     },
   },
+  lan: {
+    onRequest: (cb) => {
+      const handler = (_e, req) => cb(req)
+      ipcRenderer.on('lan:request', handler)
+      return () => ipcRenderer.removeListener('lan:request', handler)
+    },
+    respond: (id, reply) => ipcRenderer.send('lan:response', id, reply),
+    getStatus: () => ipcRenderer.invoke('lan:getStatus'),
+    setConfig: (cfg) => ipcRenderer.invoke('lan:setConfig', cfg),
+    listUsers: () => ipcRenderer.invoke('lan:listUsers'),
+    addUser: (u) => ipcRenderer.invoke('lan:addUser', u),
+    setPassword: (id, pw) => ipcRenderer.invoke('lan:setPassword', id, pw),
+    removeUser: (id) => ipcRenderer.invoke('lan:removeUser', id),
+    generatePassword: () => ipcRenderer.invoke('lan:generatePassword'),
+  },
   auto: {
     getConfig: () => ipcRenderer.invoke('auto:getConfig'),
     setConfig: (cfg) => ipcRenderer.invoke('auto:setConfig', cfg),

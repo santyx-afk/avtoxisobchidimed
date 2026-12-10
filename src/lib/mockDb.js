@@ -18,6 +18,7 @@ function emptyState() {
     advances: [],
     day_overrides: {}, // { 'YYYY-MM': [{ employee_id, date, sessions, note, orig, by, at }] } — qo'lda tuzatishlar
     audit_log: [], // [{ at, by, action, ... }] — kim, qachon, nimani o'zgartirdi
+    fix_requests: [], // xodimlarning tuzatish so'rovlari (LAN): { id, employee_id, month, date, in, out, note, status, ... }
     settings: { ...DEFAULT_SETTINGS },
     seeded: false,
   }
@@ -347,6 +348,35 @@ export async function appendAudit(entries) {
 
 export async function listAudit({ limit = 200 } = {}) {
   return [...(load().audit_log || [])].reverse().slice(0, limit)
+}
+
+// ---------- Xodimlarning tuzatish so'rovlari (LAN, 37-band) ----------
+const REQUESTS_KEEP = 3000
+const filterRequests = (list, { status, month, employeeId } = {}) => list
+  .filter((r) => (!status || r.status === status) && (!month || r.month === month) && (!employeeId || r.employee_id === employeeId))
+  .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+
+export async function listFixRequests(filter = {}) {
+  return filterRequests(load().fix_requests || [], filter)
+}
+
+/** Yangi so'rov; shu xodim va kun uchun kutilayotgan eski so'rov almashtiriladi */
+export async function createFixRequest(data) {
+  const s = load()
+  const row = { ...data, id: uid(), status: 'pending', created_at: new Date().toISOString() }
+  const rest = (s.fix_requests || []).filter((r) => !(r.status === 'pending' && r.employee_id === row.employee_id && r.date === row.date))
+  s.fix_requests = [...rest, row].slice(-REQUESTS_KEEP)
+  save(s)
+  return row
+}
+
+export async function updateFixRequest(id, patch) {
+  const s = load()
+  const idx = (s.fix_requests || []).findIndex((r) => r.id === id)
+  if (idx === -1) throw new Error("So'rov topilmadi")
+  s.fix_requests[idx] = { ...s.fix_requests[idx], ...patch, id }
+  save(s)
+  return s.fix_requests[idx]
 }
 
 // ---------- Xom punchlar (oy bo'yicha alohida fayl: punches-YYYY-MM) ----------

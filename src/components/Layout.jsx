@@ -1,15 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Users, Calculator, HandCoins, History, Trophy, Settings,
-  Menu, X, Sun, Moon, LogOut, FlaskConical,
+  Menu, X, Sun, Moon, LogOut, FlaskConical, Inbox,
 } from 'lucide-react'
 import clsx from 'clsx'
 import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
-import { APP_NAME, APP_SUBTITLE, IS_DESKTOP } from '../lib/config'
+import { APP_NAME, APP_SUBTITLE, IS_DESKTOP, IS_LAN } from '../lib/config'
 import AutoFetchRunner from './AutoFetchRunner'
-import { IS_DEMO } from '../lib/db'
+import { IS_DEMO, listFixRequests } from '../lib/db'
 import logoIcon from '../assets/dimed-icon.svg'
 
 const NAV = [
@@ -19,10 +19,28 @@ const NAV = [
   { to: '/advances', label: 'Avanslar', icon: HandCoins },
   { to: '/history', label: 'Oylik tarixi', icon: History },
   { to: '/ratings', label: 'Reyting', icon: Trophy },
+  // xodimlarning tuzatish so'rovlari faqat LAN orqali keladi (Windows ilova va LAN boshqaruvchisi)
+  ...(IS_DESKTOP || IS_LAN ? [{ to: '/requests', label: "So'rovlar", icon: Inbox, badge: 'requests' }] : []),
   { to: '/settings', label: 'Sozlamalar', icon: Settings },
 ]
 
+/** Kutilayotgan so'rovlar soni (har daqiqada va so'rov ko'rib chiqilganda yangilanadi) */
+function usePendingRequests() {
+  const [count, setCount] = useState(0)
+  const { pathname } = useLocation()
+  useEffect(() => {
+    if (!IS_DESKTOP && !IS_LAN) return undefined
+    const load = () => listFixRequests({ status: 'pending' }).then((l) => setCount(l.length)).catch(() => {})
+    load()
+    const id = setInterval(load, 60e3)
+    window.addEventListener('dimed:requests-updated', load)
+    return () => { clearInterval(id); window.removeEventListener('dimed:requests-updated', load) }
+  }, [pathname])
+  return count
+}
+
 function SidebarContent({ onNavigate }) {
+  const pending = usePendingRequests()
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 px-5 py-5">
@@ -46,6 +64,7 @@ function SidebarContent({ onNavigate }) {
           >
             <item.icon className="h-5 w-5 shrink-0" />
             <span>{item.label}</span>
+            {item.badge === 'requests' && pending > 0 && <span className="badge-amber ml-auto">{pending}</span>}
           </NavLink>
         ))}
       </nav>

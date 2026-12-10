@@ -22,6 +22,19 @@ export const desktopAuth = {
   change: (oldPassword, newPassword) => api().auth.change(oldPassword, newPassword),
 }
 
+// Lokal tarmoq (LAN): server sozlamasi, parollar (faqat shu ilovada), LAN so'rovlari ko'prigi
+export const desktopLan = {
+  onRequest: (cb) => api().lan.onRequest(cb), // unsubscribe qaytaradi
+  respond: (id, reply) => api().lan.respond(id, reply),
+  getStatus: () => api().lan.getStatus(), // { enabled, port, running, error, addresses }
+  setConfig: (cfg) => api().lan.setConfig(cfg),
+  listUsers: () => api().lan.listUsers(), // [{ id, role, name, employee_id }]
+  addUser: (u) => api().lan.addUser(u), // { ok, result | error }
+  setPassword: (id, pw) => api().lan.setPassword(id, pw),
+  removeUser: (id) => api().lan.removeUser(id),
+  generatePassword: () => api().lan.generatePassword(),
+}
+
 // Avtomatik olish jadvali va Telegram (token main jarayonda shifrlangan, bu yerga qaytmaydi)
 export const desktopAuto = {
   getConfig: () => api().auto.getConfig(), // { fetchEnabled, fetchTime, tgEnabled, managerChatIds, notifyEmployees, hasToken, last, lastAutoDate }

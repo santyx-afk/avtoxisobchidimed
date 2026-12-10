@@ -3,7 +3,7 @@ import { useNavigate, useLocation, Navigate } from 'react-router-dom'
 import { Eye, EyeOff, Sun, Moon, LogIn } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
-import { APP_NAME, APP_SUBTITLE, SUPABASE_AUTH, IS_DESKTOP } from '../lib/config'
+import { APP_NAME, APP_SUBTITLE, SUPABASE_AUTH, IS_DESKTOP, IS_LAN } from '../lib/config'
 import { IS_DEMO } from '../lib/db'
 import { Spinner } from '../components/ui'
 import logo from '../assets/dimed-logo.svg'
@@ -70,7 +70,12 @@ export default function Login() {
               Parolni unutmang: uni tiklab bo'lmaydi.
             </p>
           )}
-          {!IS_DESKTOP && (
+          {IS_LAN && (
+            <p className="rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+              Lokal tarmoq orqali kirish. Sizga berilgan shaxsiy parolni kiriting.
+            </p>
+          )}
+          {!IS_DESKTOP && !IS_LAN && (
             <div>
               <label className="label">{SUPABASE_AUTH ? 'Email' : 'Nickname'}</label>
               <input
@@ -94,7 +99,7 @@ export default function Login() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 autoComplete="current-password"
-                autoFocus={IS_DESKTOP}
+                autoFocus={IS_DESKTOP || IS_LAN}
               />
               <button
                 type="button"

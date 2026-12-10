@@ -7,6 +7,8 @@ const { createFileStore } = require('./fileStore.cjs')
 const { createAuthStore } = require('./authStore.cjs')
 const isapi = require('./isapi.cjs')
 const notify = require('./notify.cjs')
+const { createLanServer, localAddresses } = require('./lanServer.cjs')
+const { createLanUsers } = require('./lanUsers.cjs')
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -101,6 +103,46 @@ function runExtraBackup(force = false) {
 const loadAuto = () => readJson('auto') || {}
 const autoToken = (input) => (input?.token ? String(input.token).trim() : decryptSecret(loadAuto().tgSecret))
 
+// ---------- Lokal tarmoq (16, 37): HTTP server + ilova (renderer) ko'prigi ----------
+const LAN_DEFAULTS = { enabled: false, port: 8787 }
+const loadLanConfig = () => ({ ...LAN_DEFAULTS, ...(readJson('lan') || {}) })
+let lanUsers = null
+let lan = null
+let lanState = { running: false, error: null }
+let lanSeq = 0
+const lanPending = new Map()
+
+/** LAN so'rovini ilova oynasidagi ma'lumot qatlamiga yuboradi (bitta yozuvchi) */
+function bridgeToRenderer(kind, payload, user) {
+  return new Promise((resolve, reject) => {
+    if (!win || win.isDestroyed()) return reject(new Error('Dastur oynasi yopiq'))
+    const id = ++lanSeq
+    const timer = setTimeout(() => { lanPending.delete(id); reject(new Error('Dastur javob bermadi')) }, 60e3)
+    lanPending.set(id, { resolve, reject, timer })
+    win.webContents.send('lan:request', { id, kind, payload, user: { id: user.id, role: user.role, name: user.name, employee_id: user.employee_id } })
+  })
+}
+
+async function stopLan() {
+  if (lan) { const s = lan; lan = null; await s.close().catch(() => {}) }
+  lanState = { running: false, error: null }
+}
+async function startLan() {
+  await stopLan()
+  const cfg = loadLanConfig()
+  if (!cfg.enabled) return
+  const server = createLanServer({ staticDir: path.join(__dirname, '..', 'dist-desktop'), users: lanUsers, bridge: bridgeToRenderer })
+  try {
+    await server.listen(cfg.port)
+    lan = server
+    lanState = { running: true, error: null }
+  } catch (e) {
+    lanState = { running: false, error: e.code === 'EADDRINUSE' ? `Port ${cfg.port} band — boshqa port tanlang` : e.message }
+  }
+}
+const lanStatus = () => ({ ...loadLanConfig(), ...lanState, addresses: localAddresses() })
+const lanTry = (fn) => { try { return { ok: true, result: fn() } } catch (e) { return { ok: false, error: e.message } } }
+
 function registerIpc() {
   ipcMain.on('store:read', (e, name) => {
     e.returnValue = STORE_NAME_RE.test(String(name)) ? store.read(name) : null
@@ -188,6 +230,29 @@ function registerIpc() {
     }
   })
 
+  // LAN: javoblar ko'prikdan; parollar FAQAT shu yerda (IPC) boshqariladi — HTTP orqali emas
+  ipcMain.on('lan:response', (_e, id, reply) => {
+    const p = lanPending.get(id)
+    if (!p) return
+    lanPending.delete(id)
+    clearTimeout(p.timer)
+    if (reply?.ok) p.resolve(reply.result)
+    else p.reject(new Error(reply?.error || 'Xatolik'))
+  })
+  ipcMain.handle('lan:getStatus', () => lanStatus())
+  ipcMain.handle('lan:setConfig', async (_e, input) => {
+    const port = Number(input?.port)
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) return { ok: false, error: 'Port 1024–65535 oralig\'ida bo\'lsin' }
+    writeJson('lan', { enabled: !!input.enabled, port })
+    await startLan()
+    return { ok: !lanState.error, error: lanState.error, status: lanStatus() }
+  })
+  ipcMain.handle('lan:listUsers', () => lanUsers.list())
+  ipcMain.handle('lan:addUser', (_e, input) => lanTry(() => lanUsers.add(input || {})))
+  ipcMain.handle('lan:setPassword', (_e, id, pw) => lanTry(() => { lanUsers.setPassword(id, pw); lan?.dropUser(id) }))
+  ipcMain.handle('lan:removeUser', (_e, id) => lanTry(() => { lanUsers.remove(id); lan?.dropUser(id) }))
+  ipcMain.handle('lan:generatePassword', () => lanUsers.generatePassword())
+
   ipcMain.handle('backup:getExtra', () => loadBackupConfig())
   ipcMain.handle('backup:chooseExtra', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
@@ -258,6 +323,12 @@ app.whenReady().then(() => {
     read: () => readJson('auth'),
     write: (rec) => writeJson('auth', rec),
   })
+  lanUsers = createLanUsers({
+    read: () => readJson('lan-users'),
+    write: (v) => writeJson('lan-users', v),
+    encrypt: encryptSecret,
+    decrypt: decryptSecret,
+  })
   try { store.dailyBackup('db') } catch (e) { /* zaxira muhim, lekin ilovani to'xtatmasin */ }
   // qo'shimcha zaxira: ishga tushganda va ilova ochiq qolsa har soatda (kuniga bir marta nusxa)
   const extraTick = () => { try { if (loadBackupConfig().extraDir) runExtraBackup(false) } catch (e) { /* e'tiborsiz */ } }
@@ -266,7 +337,9 @@ app.whenReady().then(() => {
   registerIpc()
   Menu.setApplicationMenu(null)
   createWindow()
+  startLan().catch(() => {}) // yoqilgan bo'lsa — lokal tarmoq serveri
 })
+app.on('before-quit', () => { stopLan() })
 
 app.on('second-instance', () => {
   if (win) { if (win.isMinimized()) win.restore(); win.focus() }

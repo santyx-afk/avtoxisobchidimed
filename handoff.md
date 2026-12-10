@@ -13,8 +13,8 @@ Yangi sessiya shu jadvaldan davom etadi.
 | B4 — xodimlar, reyting, validatsiya | 12, 13, 17 | `claude/b4-xodimlar-reyting` | ✅ tayyor |
 | B5 — logo, bayram, zaxira, oyni yopish | 19, 24, 25, 26 | `claude/b5-logo-bayram-zaxira` | ✅ tayyor |
 | B6 — avtomatik olish va Telegram | 23, 28 | `claude/b6-avto-olish-telegram` | ✅ tayyor |
-| B7 — LAN, parollar, xodim sahifasi | 16, 37 (36) | — | ⏳ keyingi |
-| B8 — MCP server | 15 | — | ⏳ |
+| B7 — LAN, parollar, xodim sahifasi | 16, 37 (36) | `claude/b7-lan-parollar` | ✅ tayyor |
+| B8 — MCP server | 15 | — | ⏳ keyingi |
 | B9 — 1C avans va eksport | 20, 29, `1C-TODO.md` | — | ⏳ |
 | B10 — qo'shimchalar | 27, 30, 31, 32, 33, 35 | — | ⏳ |
 
@@ -84,6 +84,34 @@ Yangi sessiya shu jadvaldan davom etadi.
 
 ### B6 — qolgan / keyingi qadam
 - Keyingi: B7 (16 — LAN HTTP server, 37 — parol bilan kirish: boshqaruvchi/xodim, tuzatish so'rovlari).
+
+### B7 — nima qilindi
+- **LAN server (16):** Sozlamalar → «Lokal tarmoq…» → Yoqish + port (standart 8787). `desktop/lanServer.cjs` (node:http, Electron main):
+  - `dist-desktop` sahifasini beradi va unga `window.__DIMED_LAN__` belgisini qo'shadi;
+  - faqat xususiy IP'lar (10/8, 172.16/12, 192.168/16, 127/8, 169.254/16, ::1, fc00::/7, fe80::/10) — qolganlariga 403;
+  - sessiya: HttpOnly + SameSite=Strict cookie, 12 soat;
+  - POST so'rovlarda CSRF uchun `x-dimed: 1` sarlavhasi va JSON talab qilinadi.
+- **Bitta yozuvchi:** brauzer (`IS_LAN`) to'liq ilovani oladi, lekin `db.*` chaqiruvlari `POST /api/db` orqali ketadi: main → IPC `lan:request` → exe oynasidagi `LanBridge` → o'sha `db.js`. Shuning uchun `db.json` ni faqat exe yozadi, fayl buzilmaydi. **Exe ochiq turishi kerak** (kirish ekranida bo'lsa ham bo'ladi).
+- **Parollar (37):**
+  - faqat parol bilan kirish, login maydoni yo'q;
+  - 2 rol: boshqaruvchi (to'liq ilova) va xodim (faqat «Mening davomatim»);
+  - `desktop/lanUsers.cjs`: scrypt (tuz bilan) xeshi; parolni tez topish va takrorlanmasligini tekshirish uchun HMAC-SHA256(maxfiy kalit, parol) ham saqlanadi. Kalit OS shifrlashi bilan `lan-users.json` da turadi;
+  - minimal uzunlik 6, «Yaratish» tugmasi parolni avtomatik tuzadi;
+  - **parol yaratish/o'zgartirish/o'chirish faqat exe Sozlamalarida (IPC), HTTP da bunday yo'l yo'q;**
+  - 5 marta xato parol — shu IP 5 daqiqa bloklanadi;
+  - parol o'zgarsa yoki o'chirilsa, foydalanuvchi sessiyalari yopiladi. Nofaol xodim kira olmaydi.
+- **Xodim sahifasi:**
+  - oy natijasi (net, kunlar, kechikish, avans), kunlar va muammoli kunlar (filtr bilan);
+  - har kun uchun «So'rov» (kirish/chiqish soati + izoh, «kelmagan» ham mumkin);
+  - `employee_id` faqat serverdagi sessiyadan olinadi, boshqa xodimning ma'lumoti ko'rinmaydi;
+  - yopilgan oyga va kelajakdagi kunga so'rov yuborib bo'lmaydi.
+- **So'rovlar sahifasi** (exe va LAN boshqaruvchisi, nav'da kutilayotganlar soni bilan): «Tasdiqlash» → `saveDayFixes` (`day_overrides` + qayta hisob + audit); «Rad etish» sabab bilan (xodimga ko'rinadi). Ma'lumot `fix_requests` da (desktop: `db.json`; Supabase: `settings` kaliti).
+- **Audit (36→37):** LAN boshqaruvchisining yozish amallari `«Ism (LAN)»` nomi va vaqti bilan audit logga tushadi; tuzatishlar va rad etishlar ham yoziladi.
+
+### B7 — qolgan / keyingi qadam
+- Joriy oyni oy o'rtasida hisoblaganda kelajakdagi kunlar «kelmagan» sifatida chiqadi (eski xatti-harakat; xodim sahifasida ham ko'rinadi). Keyinchalik bugungacha cheklash kerak bo'lishi mumkin.
+- «Faqat ko'rish» roli (16) 37-band bo'yicha hozircha qo'shilmadi: ikki rol bor, boshqaruvchi va xodim.
+- Keyingi: B8 (15 — MCP server). Rejasi: ilova ochiq bo'lsa, MCP shu LAN/IPC ko'prigi (localhost) orqali ishlaydi; yopiq bo'lsa, `db.json` ga fayl qulfi bilan to'g'ridan-to'g'ri yozadi.
 
 ---
 

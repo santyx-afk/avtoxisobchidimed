@@ -8,8 +8,12 @@ export const IVMS_BUCKET = import.meta.env.VITE_IVMS_BUCKET || 'ivms-reports'
 // kompyuterning o'zida (diskdagi fayl) saqlanadi, internet va Supabase kerak emas.
 export const IS_DESKTOP = typeof window !== 'undefined' && Boolean(window.dimed?.isDesktop)
 
+// Lokal tarmoq (LAN): sahifa Windows ilova ichidagi HTTP serverdan ochilgan (server `__DIMED_LAN__` qo'yadi).
+// Ma'lumotlar o'sha kompyuterdagi ilova orqali (HTTP) olinadi, kirish — faqat parol bilan.
+export const IS_LAN = typeof window !== 'undefined' && !IS_DESKTOP && Boolean(window.__DIMED_LAN__)
+
 // Supabase sozlangan bo'lsa — real DB, aks holda DEMO (localStorage) rejim
-export const isSupabaseConfigured = !IS_DESKTOP && Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
+export const isSupabaseConfigured = !IS_DESKTOP && !IS_LAN && Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
 
 // Real DB bilan faqat Supabase Auth (email+parol) ishlatiladi: parollar bundle'ga
 // tushmaydi, RLS esa faqat 'staff' rolidagi foydalanuvchilarga ruxsat beradi.

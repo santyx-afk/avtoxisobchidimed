@@ -7,7 +7,7 @@ import { PageHeader, PageLoader, Field, ConfirmDialog } from '../components/ui'
 import { WEEKDAY_NAMES_UZ, formatDate, formatDateTime } from '../lib/format'
 import { DEFAULT_SETTINGS } from '../lib/constants'
 import { IS_DEMO } from '../lib/db'
-import { SUPABASE_URL, IS_DESKTOP } from '../lib/config'
+import { SUPABASE_URL, IS_DESKTOP, IS_LAN } from '../lib/config'
 import DesktopSettings from '../components/DesktopSettings'
 import AuditLog from '../components/AuditLog'
 import { mergeHolidays, hasEidDates, holidayName } from '../lib/holidays'
@@ -213,7 +213,7 @@ export default function Settings() {
         <AuditLog />
 
         {/* IVMS Agent (Windows ilovada kerak emas — turniketdan to'g'ridan-to'g'ri olinadi) */}
-        {!IS_DESKTOP && (
+        {!IS_DESKTOP && !IS_LAN && (
         <div className="card p-5">
           <div className="mb-4 flex items-center gap-2">
             <Server className="h-5 w-5 text-brand-500" />
@@ -241,7 +241,7 @@ export default function Settings() {
         )}
 
         {/* Tizim */}
-        {!IS_DESKTOP && (
+        {!IS_DESKTOP && !IS_LAN && (
         <div className="card p-5">
           <div className="mb-4 flex items-center gap-2">
             <Database className="h-5 w-5 text-brand-500" />
