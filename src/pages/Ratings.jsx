@@ -64,6 +64,7 @@ export default function Ratings() {
         <RankCard title="Eng ko'p ishlagan" icon={TrendingUp} tone="green" items={ranks.topHours} format={(x) => `${minutesToHours(x.hours * 60)} s`} />
         <RankCard title="Eng kam ishlagan" icon={TrendingDown} tone="slate" items={ranks.bottomHours} format={(x) => `${minutesToHours(x.hours * 60)} s`} />
         <RankCard title="Eng ko'p kech qolgan" icon={Timer} tone="red" items={ranks.mostLate} format={(x) => `${x.lateMin} daq (${x.lateCount} kun)`} emptyText="Kech qolgan yo'q 🎉" />
+        <RankCard title="Eng ko'p erta ketgan" icon={Timer} tone="amber" items={ranks.mostEarly} format={(x) => `${x.earlyMin} daq (${x.earlyCount} kun)`} emptyText="Erta ketgan yo'q 🎉" />
         <RankCard title={`Ideal ishchilar (davomat ≥ ${IDEAL_MIN_ATTENDANCE * 100}%, kam kech)`} icon={CheckCircle2} tone="brand" items={ranks.ideal}
           format={(x) => `${x.lateMin === 0 ? 'Kech qolmagan' : `${x.lateMin} daq`} · ${Math.round(attendance(x) * 100)}%`} />
         <RankCard title="Eng ko'p oylik" icon={Wallet} tone="green" items={ranks.topNet} format={(x) => formatSom(x.net)} />

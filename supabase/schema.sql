@@ -176,6 +176,16 @@ alter table public.monthly_reports     add column if not exists settings_snapsho
 alter table public.salary_calculations add column if not exists employee_snapshot jsonb;
 -- Xodim shartlari (oylik, jadval) o'zgarish tarixi: [{from:'YYYY-MM', terms, changed_at}] — hisob o'sha oy shartlari bilan
 alter table public.employees           add column if not exists terms_history jsonb;
+-- B10: erta ketish (35), bonus/ushlanma (33), sababli kunlar (32), smena grafigi (31)
+alter table public.salary_calculations add column if not exists early_leave_count integer default 0;
+alter table public.salary_calculations add column if not exists early_leave_minutes integer default 0;
+alter table public.salary_calculations add column if not exists bonus_total numeric default 0;
+alter table public.salary_calculations add column if not exists deduction_total numeric default 0;
+alter table public.salary_calculations add column if not exists excused_days integer default 0;
+alter table public.salary_calculations add column if not exists excused_paid_days integer default 0;
+alter table public.salary_calculations add column if not exists missed_scheduled integer default 0;
+alter table public.attendance_records  add column if not exists early_leave_minutes integer default 0;
+alter table public.attendance_records  add column if not exists excuse text;
 
 -- Oyiga bitta hisobot: eski dublikatlardan eng oxirgisi qoladi (ilova ham shuni ko'rsatardi)
 delete from public.monthly_reports r
@@ -301,10 +311,11 @@ begin
     delete from public.attendance_records where report_id = p_report_id;
     insert into public.attendance_records
       (employee_id, report_id, date, day_of_week, check_in, check_out,
-       is_weekend, worked_minutes, late_minutes, overtime_minutes, sessions, issues)
+       is_weekend, worked_minutes, late_minutes, overtime_minutes, sessions, issues, early_leave_minutes, excuse)
     select a.employee_id, p_report_id, a.date, a.day_of_week, a.check_in, a.check_out,
            coalesce(a.is_weekend, false), coalesce(a.worked_minutes, 0),
-           coalesce(a.late_minutes, 0), coalesce(a.overtime_minutes, 0), a.sessions, a.issues
+           coalesce(a.late_minutes, 0), coalesce(a.overtime_minutes, 0), a.sessions, a.issues,
+           coalesce(a.early_leave_minutes, 0), a.excuse
     from jsonb_populate_recordset(null::public.attendance_records, p_attendance) a;
   end if;
   delete from public.salary_calculations where report_id = p_report_id;
@@ -312,11 +323,14 @@ begin
     (employee_id, report_id, work_days, expected_work_days, total_hours, regular_hours,
      overtime_hours, weekend_hours, late_count, total_late_minutes, base_salary,
      calculated_salary, overtime_pay, weekend_pay, penalties, advance_deduction,
-     net_salary, difference, notes, employee_snapshot)
+     net_salary, difference, notes, employee_snapshot,
+     early_leave_count, early_leave_minutes, bonus_total, deduction_total, excused_days, excused_paid_days, missed_scheduled)
   select c.employee_id, p_report_id, c.work_days, c.expected_work_days, c.total_hours, c.regular_hours,
          c.overtime_hours, c.weekend_hours, c.late_count, c.total_late_minutes, c.base_salary,
          c.calculated_salary, c.overtime_pay, c.weekend_pay, c.penalties, c.advance_deduction,
-         c.net_salary, c.difference, c.notes, c.employee_snapshot
+         c.net_salary, c.difference, c.notes, c.employee_snapshot,
+         coalesce(c.early_leave_count, 0), coalesce(c.early_leave_minutes, 0), coalesce(c.bonus_total, 0),
+         coalesce(c.deduction_total, 0), coalesce(c.excused_days, 0), coalesce(c.excused_paid_days, 0), coalesce(c.missed_scheduled, 0)
   from jsonb_populate_recordset(null::public.salary_calculations, coalesce(p_calculations, '[]'::jsonb)) c;
 end
 $$;
@@ -347,10 +361,11 @@ begin
 
   insert into public.attendance_records
     (employee_id, report_id, date, day_of_week, check_in, check_out,
-     is_weekend, worked_minutes, late_minutes, overtime_minutes, sessions, issues)
+     is_weekend, worked_minutes, late_minutes, overtime_minutes, sessions, issues, early_leave_minutes, excuse)
   select a.employee_id, r.id, a.date, a.day_of_week, a.check_in, a.check_out,
          coalesce(a.is_weekend, false), coalesce(a.worked_minutes, 0),
-         coalesce(a.late_minutes, 0), coalesce(a.overtime_minutes, 0), a.sessions, a.issues
+         coalesce(a.late_minutes, 0), coalesce(a.overtime_minutes, 0), a.sessions, a.issues,
+           coalesce(a.early_leave_minutes, 0), a.excuse
   from jsonb_populate_recordset(null::public.attendance_records, coalesce(p_attendance, '[]'::jsonb)) a;
 
   perform public.replace_report_calculations(r.id, p_calculations);

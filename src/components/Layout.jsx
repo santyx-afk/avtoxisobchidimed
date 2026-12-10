@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Users, Calculator, HandCoins, History, Trophy, Settings,
-  Menu, X, Sun, Moon, LogOut, FlaskConical, Inbox,
+  Menu, X, Sun, Moon, LogOut, FlaskConical, Inbox, CalendarRange, Download,
 } from 'lucide-react'
 import clsx from 'clsx'
 import { useAuth } from '../lib/auth'
@@ -10,6 +10,7 @@ import { useTheme } from '../lib/theme'
 import { APP_NAME, APP_SUBTITLE, IS_DESKTOP, IS_LAN } from '../lib/config'
 import AutoFetchRunner from './AutoFetchRunner'
 import { IS_DEMO, listFixRequests } from '../lib/db'
+import { desktopUpdate } from '../lib/desktop'
 import logoIcon from '../assets/dimed-icon.svg'
 
 const NAV = [
@@ -17,6 +18,7 @@ const NAV = [
   { to: '/employees', label: 'Ishchilar', icon: Users },
   { to: '/calculate', label: 'Oylik hisoblash', icon: Calculator },
   { to: '/advances', label: 'Avanslar', icon: HandCoins },
+  { to: '/schedule', label: 'Smena grafigi', icon: CalendarRange },
   { to: '/history', label: 'Oylik tarixi', icon: History },
   { to: '/ratings', label: 'Reyting', icon: Trophy },
   // xodimlarning tuzatish so'rovlari faqat LAN orqali keladi (Windows ilova va LAN boshqaruvchisi)
@@ -37,6 +39,22 @@ function usePendingRequests() {
     return () => { clearInterval(id); window.removeEventListener('dimed:requests-updated', load) }
   }, [pathname])
   return count
+}
+
+/** Yangi versiya chiqqan bo'lsa — sarlavhada belgi (30) */
+function UpdateBadge() {
+  const [st, setSt] = useState(null)
+  useEffect(() => {
+    if (!IS_DESKTOP || !window.dimed?.update) return undefined
+    desktopUpdate.status().then(setSt).catch(() => {})
+    return desktopUpdate.onStatus(setSt)
+  }, [])
+  if (!st?.available) return null
+  return (
+    <NavLink to="/settings" className="hidden items-center gap-1.5 rounded-xl bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-700 sm:flex dark:bg-sky-500/10 dark:text-sky-300" title="Sozlamalar → Yangilanish">
+      <Download className="h-4 w-4" /> Yangi versiya {st.latest}
+    </NavLink>
+  )
 }
 
 function SidebarContent({ onNavigate }) {
@@ -119,6 +137,7 @@ export default function Layout() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
+            <UpdateBadge />
             <button onClick={toggleTheme} className="btn-ghost p-2" aria-label="Mavzuni almashtirish">
               {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
             </button>

@@ -8,6 +8,7 @@ const { createAuthStore } = require('./authStore.cjs')
 const isapi = require('./isapi.cjs')
 const notify = require('./notify.cjs')
 const onec = require('./onec.cjs')
+const updater = require('./updater.cjs')
 const { createLanServer, localAddresses } = require('./lanServer.cjs')
 const { createLanUsers } = require('./lanUsers.cjs')
 const { createMcpEndpoint, newToken } = require('./mcpEndpoint.cjs')
@@ -371,6 +372,61 @@ function registerIpc() {
   })
 }
 
+// ---------- Avtomatik yangilanish (30) ----------
+let updateState = { checking: false, available: false, current: app.getVersion(), latest: null, release: null, error: null, checkedAt: null, downloaded: null }
+const sendUpdate = () => { if (win && !win.isDestroyed()) win.webContents.send('update:status', publicUpdate()) }
+const publicUpdate = () => {
+  const { release, ...rest } = updateState
+  return { ...rest, notes: release?.notes || '', size: release?.size || 0, publishedAt: release?.publishedAt || null }
+}
+async function checkUpdate() {
+  if (!app.isPackaged) return { ...publicUpdate(), error: 'Yangilanish faqat o\'rnatilgan (exe) ilovada ishlaydi' }
+  updateState = { ...updateState, checking: true, error: null }
+  try {
+    const r = await updater.checkForUpdate(app.getVersion())
+    updateState = { ...updateState, checking: false, available: r.available, latest: r.latest, release: r.release, checkedAt: new Date().toISOString() }
+  } catch (e) {
+    updateState = { ...updateState, checking: false, error: e.message || String(e), checkedAt: new Date().toISOString() }
+  }
+  sendUpdate()
+  return publicUpdate()
+}
+
+function registerUpdateIpc() {
+  ipcMain.handle('update:status', () => publicUpdate())
+  ipcMain.handle('update:check', () => checkUpdate())
+  ipcMain.handle('update:download', async () => {
+    if (!updateState.available || !updateState.release) return { ok: false, error: 'Yangi versiya yo\'q' }
+    try {
+      const dir = path.join(app.getPath('userData'), 'updates')
+      const r = await updater.downloadUpdate(updateState.release, dir, {
+        onProgress: (p) => { if (win && !win.isDestroyed()) win.webContents.send('update:progress', p) },
+      })
+      updateState = { ...updateState, downloaded: r.path }
+      sendUpdate()
+      return { ok: true, verified: r.verified || 'cached' }
+    } catch (e) {
+      return { ok: false, error: e.message || String(e) }
+    }
+  })
+  ipcMain.handle('update:install', async () => {
+    const file = updateState.downloaded
+    if (!file || !fs.existsSync(file)) return { ok: false, error: 'Avval yangilanishni yuklab oling' }
+    // Yangilashdan oldin majburiy zaxira: lokal nusxa + (sozlangan bo'lsa) ikkinchi disk/fleshka
+    let backup
+    try {
+      backup = store.snapshot(`yangilanish-${app.getVersion()}`)
+    } catch (e) {
+      return { ok: false, error: `Zaxira olinmadi, yangilash to'xtatildi: ${e.message}` }
+    }
+    const extra = loadBackupConfig().extraDir ? runExtraBackup(true) : null
+    const { spawn } = require('node:child_process')
+    spawn(file, updater.INSTALL_ARGS, { detached: true, stdio: 'ignore' }).unref()
+    setTimeout(() => app.quit(), 500)
+    return { ok: true, backup: backup.path, extra }
+  })
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 1000, minHeight: 640,
@@ -411,10 +467,16 @@ app.whenReady().then(() => {
   extraTick()
   setInterval(extraTick, 3600e3)
   registerIpc()
+  registerUpdateIpc()
   Menu.setApplicationMenu(null)
   createWindow()
   startLan().catch(() => {}) // yoqilgan bo'lsa — lokal tarmoq serveri
   startMcp().catch(() => {}) // yoqilgan bo'lsa — AI (MCP) ulanishi
+  // yangi versiyani tekshirish: ishga tushgandan 20 soniya keyin va har 6 soatda
+  if (app.isPackaged) {
+    setTimeout(() => { checkUpdate().catch(() => {}) }, 20e3)
+    setInterval(() => { checkUpdate().catch(() => {}) }, 6 * 3600e3)
+  }
 })
 app.on('before-quit', () => { stopLan(); stopMcp() })
 

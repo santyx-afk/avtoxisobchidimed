@@ -1,8 +1,8 @@
 // Windows ilova sozlamalari: terminal (ISAPI), parol, zaxira nusxa.
 import { useEffect, useState } from 'react'
-import { Radio, KeyRound, HardDriveDownload, CheckCircle2, Loader2, AlertTriangle, Save, Upload, BellRing, Send, Play, Network, Wand2, Bot, Copy, Landmark } from 'lucide-react'
+import { Radio, KeyRound, HardDriveDownload, CheckCircle2, Loader2, AlertTriangle, Save, Upload, BellRing, Send, Play, Network, Wand2, Bot, Copy, Landmark, RefreshCw, Download } from 'lucide-react'
 import { Field, ConfirmDialog, Modal } from './ui'
-import { desktopIsapi, desktopAuth, desktopBackup, desktopInfo, desktopAuto, desktopTelegram, desktopLan, desktopMcp, desktopOnec } from '../lib/desktop'
+import { desktopIsapi, desktopAuth, desktopBackup, desktopInfo, desktopAuto, desktopTelegram, desktopLan, desktopMcp, desktopOnec, desktopUpdate } from '../lib/desktop'
 import * as db from '../lib/db'
 import { runDesktopAutoFetch } from '../lib/autoFetchDesktop'
 import { formatDateTime } from '../lib/format'
@@ -201,6 +201,106 @@ function BackupCard() {
         title="Zaxiradan tiklash"
         message="Tanlangan zaxira fayli hozirgi ma'lumotlar o'rniga qo'yiladi (hozirgisi ham alohida nusxada saqlab qo'yiladi). Davom etasizmi?"
         confirmText="Ha, tiklash"
+        danger={false}
+      />
+    </div>
+  )
+}
+
+const mb = (n) => `${(n / 1048576).toFixed(1)} MB`
+
+/** Avtomatik yangilanish (30): GitHub Releases → yuklab olish → zaxira → o'rnatish */
+function UpdateCard() {
+  const [st, setSt] = useState(null)
+  const [busy, setBusy] = useState('')
+  const [progress, setProgress] = useState(null)
+  const [msg, setMsg] = useState(null)
+  const [confirm, setConfirm] = useState(false)
+  useEffect(() => {
+    if (!window.dimed?.update) return undefined
+    desktopUpdate.status().then(setSt).catch(() => {})
+    const offS = desktopUpdate.onStatus(setSt)
+    const offP = desktopUpdate.onProgress(setProgress)
+    return () => { offS?.(); offP?.() }
+  }, [])
+
+  async function check() {
+    setBusy('check'); setMsg(null)
+    try {
+      const r = await desktopUpdate.check()
+      setSt(r)
+      if (r.error) setMsg({ ok: false, text: r.error })
+      else if (!r.available) setMsg({ ok: true, text: `Eng oxirgi versiya o'rnatilgan (${r.current})` })
+    } finally { setBusy('') }
+  }
+  async function download() {
+    setBusy('download'); setMsg(null); setProgress(null)
+    try {
+      const r = await desktopUpdate.download()
+      if (r.ok) setMsg({ ok: true, text: `Yuklab olindi va tekshirildi (${r.verified === 'sha512' ? 'sha512' : r.verified === 'size' ? 'hajm' : 'avval yuklangan'}). Endi o'rnatishingiz mumkin.` })
+      else setMsg({ ok: false, text: r.error })
+    } finally { setBusy('') }
+  }
+  async function install() {
+    setConfirm(false); setBusy('install'); setMsg(null)
+    const r = await desktopUpdate.install()
+    if (r.ok) setMsg({ ok: true, text: `Zaxira olindi: ${r.backup}. Ilova yopilib, yangi versiya o'rnatiladi…` })
+    else { setMsg({ ok: false, text: r.error }); setBusy('') }
+  }
+
+  const pct = progress?.total ? Math.round((progress.received / progress.total) * 100) : null
+  return (
+    <div className="card p-5">
+      <div className="mb-4 flex items-center gap-2">
+        <RefreshCw className="h-5 w-5 text-sky-500" />
+        <h3 className="font-semibold text-slate-800 dark:text-slate-100">Yangilanish</h3>
+      </div>
+      <p className="text-sm text-slate-500 dark:text-slate-400">
+        Dastur yangi versiyani GitHub'dan o'zi tekshiradi (ishga tushganda va har 6 soatda). O'rnatishdan oldin
+        ma'lumotlarning zaxira nusxasi avtomatik olinadi.
+      </p>
+      <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+        Joriy versiya: <b>{st?.current || desktopInfo().version}</b>
+        {st?.latest && <> · oxirgi chiqqan: <b>{st.latest}</b></>}
+        {st?.checkedAt && <span className="text-xs text-slate-400"> · tekshirildi {formatDateTime(st.checkedAt)}</span>}
+      </p>
+      {st?.available && (
+        <div className="mt-3 rounded-xl bg-sky-50 p-3 text-sm text-sky-800 dark:bg-sky-500/10 dark:text-sky-200">
+          <p className="font-medium">Yangi versiya bor: {st.latest}{st.size ? ` (${mb(st.size)})` : ''}</p>
+          {st.notes && <p className="mt-1 max-h-32 overflow-auto whitespace-pre-line text-xs opacity-80">{st.notes}</p>}
+        </div>
+      )}
+      {busy === 'download' && (
+        <div className="mt-3">
+          <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+            <div className="h-full bg-sky-500 transition-all" style={{ width: `${pct ?? 5}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-slate-500">{progress ? `${mb(progress.received)}${progress.total ? ` / ${mb(progress.total)}` : ''}` : 'Boshlanmoqda…'}</p>
+        </div>
+      )}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button className="btn-secondary" onClick={check} disabled={!!busy}>
+          {busy === 'check' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Tekshirish
+        </button>
+        {st?.available && !st.downloaded && (
+          <button className="btn-primary" onClick={download} disabled={!!busy}>
+            {busy === 'download' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Yuklab olish
+          </button>
+        )}
+        {st?.available && st.downloaded && (
+          <button className="btn-primary" onClick={() => setConfirm(true)} disabled={!!busy}>
+            {busy === 'install' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Yangilash
+          </button>
+        )}
+      </div>
+      {msg && <Notice ok={msg.ok}>{msg.text}</Notice>}
+      <ConfirmDialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        onConfirm={install}
+        title="Yangilash"
+        message={`Avval ma'lumotlar zaxirasi olinadi, keyin dastur yopilib ${st?.latest || ''} versiya o'rnatiladi va qayta ochiladi. Davom etasizmi?`}
+        confirmText="Ha, yangilash"
         danger={false}
       />
     </div>
@@ -639,6 +739,7 @@ export default function DesktopSettings() {
       <McpCard />
       <PasswordCard />
       <BackupCard />
+      <UpdateCard />
     </>
   )
 }

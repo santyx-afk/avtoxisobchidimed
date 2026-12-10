@@ -6,7 +6,7 @@ export const DB_FUNCTIONS = [
   'listEmployees', 'createEmployee', 'createEmployeesBulk', 'updateEmployeesBulk', 'updateEmployee', 'deleteEmployee', 'purgeEmployee',
   'getSettings', 'updateSettings',
   'listReports', 'getReport', 'getReportByMonth', 'getLatestReport', 'createReport', 'deleteReport',
-  'getAttendanceByReport', 'saveMonthReport', 'saveRawPunches', 'getRawPunches', 'getDayOverrides', 'setDayOverrides',
+  'getAttendanceByReport', 'saveMonthReport', 'saveRawPunches', 'getRawPunches', 'getDayOverrides', 'setDayOverrides', 'getMonthData', 'setMonthData',
   'appendAudit', 'listAudit',
   'getCalculationsByReport', 'getCalculationsByMonth', 'replaceCalculationsForReport', 'getCalculationsForEmployee', 'listCalculationTotals',
   'listAdvances', 'getAdvancesByEmployeeMonth', 'createAdvance', 'deleteAdvance',

@@ -8,7 +8,7 @@ import { handleMcpRequest } from './mcpBridge'
 const DB_SET = new Set(DB_FUNCTIONS)
 // LAN boshqaruvchisining yozish amallari audit logga (kim, qachon) — 36-band (37 ga birlashtirilgan)
 const WRITE_RE = /^(create|update|delete|purge|save|replace|set)/
-const NO_AUDIT = new Set(['appendAudit', 'saveRawPunches', 'setDayOverrides', 'replaceCalculationsForReport', 'saveMonthReport'])
+const NO_AUDIT = new Set(['appendAudit', 'saveRawPunches', 'setDayOverrides', 'setMonthData', 'replaceCalculationsForReport', 'saveMonthReport'])
 
 /** Amal argumentidan qisqa izoh: id / oy / ism */
 function briefOf(args) {

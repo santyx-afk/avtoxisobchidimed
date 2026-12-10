@@ -76,4 +76,14 @@ export const desktopBackup = {
   runExtra: () => api().backup.runExtra(),
 }
 
+// Avtomatik yangilanish (30): status → { available, current, latest, checking, error, downloaded, notes, size }
+export const desktopUpdate = {
+  status: () => api().update.status(),
+  check: () => api().update.check(),
+  download: () => api().update.download(), // { ok, verified?, error? }
+  install: () => api().update.install(), // { ok, backup?, error? } — ok bo'lsa ilova yopiladi
+  onStatus: (cb) => api().update.onStatus(cb),
+  onProgress: (cb) => api().update.onProgress(cb),
+}
+
 export const desktopInfo = () => ({ version: api()?.version || '', dataDir: api()?.dataDir || '' })

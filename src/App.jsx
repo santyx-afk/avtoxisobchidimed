@@ -15,6 +15,7 @@ const History = lazy(() => import('./pages/History'))
 const Ratings = lazy(() => import('./pages/Ratings'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Requests = lazy(() => import('./pages/Requests'))
+const Schedule = lazy(() => import('./pages/Schedule'))
 
 export default function App() {
   return (
@@ -37,6 +38,7 @@ export default function App() {
         <Route path="/ratings" element={<Lazy><Ratings /></Lazy>} />
         <Route path="/settings" element={<Lazy><Settings /></Lazy>} />
         <Route path="/requests" element={<Lazy><Requests /></Lazy>} />
+        <Route path="/schedule" element={<Lazy><Schedule /></Lazy>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

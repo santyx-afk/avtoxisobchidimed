@@ -90,12 +90,17 @@ export default function Calculate() {
     await saveDayFixes(view.month, fixes.map((f) => ({ ...f, employeeId: employee.id, employeeName: employee.name })), {
       actor: user?.nickname || user?.email || null,
     })
+    await reloadDetail(employee)
+    const what = fixes.length === 1 ? `${formatDate(fixes[0].date)} kuni` : `${fixes.length} ta kun`
+    setAddedMsg(`${employee.name}: ${what} ${fixes[0].remove ? 'tuzatishi bekor qilindi' : 'tuzatildi'}, oylik qayta hisoblandi.`)
+  }
+
+  // tuzatish / bonus-ushlanmadan keyin: oy va ochiq tafsilot yangilanadi
+  async function reloadDetail(employee) {
     const next = await loadMonthView(view.month)
     setView(next)
     const r = next.results.find((x) => x.employee.id === employee.id)
-    if (r) setDetail({ employee: r.employee, summary: r.summary, days: next.daysByEmp.get(employee.id) || [] })
-    const what = fixes.length === 1 ? `${formatDate(fixes[0].date)} kuni` : `${fixes.length} ta kun`
-    setAddedMsg(`${employee.name}: ${what} ${fixes[0].remove ? 'tuzatishi bekor qilindi' : 'tuzatildi'}, oylik qayta hisoblandi.`)
+    if (r) setDetail((d) => ({ ...d, employee: r.employee, summary: r.summary, days: next.daysByEmp.get(employee.id) || [] }))
   }
 
   async function refresh(month) {
@@ -280,6 +285,10 @@ export default function Calculate() {
       } },
     { key: 'late', header: 'Kech', align: 'center', sortValue: (r) => r.summary.total_late_minutes,
       render: (r) => r.summary.late_count > 0 ? <span className="badge-amber">{r.summary.late_count} kun</span> : <span className="text-slate-300">—</span> },
+    { key: 'early', header: 'Erta ketish', align: 'center', sortValue: (r) => r.summary.early_leave_minutes || 0,
+      render: (r) => r.summary.early_leave_count > 0
+        ? <span className="badge-amber" title={`${r.summary.early_leave_minutes} daqiqa`}>{r.summary.early_leave_count} kun</span>
+        : <span className="text-slate-300">—</span> },
     { key: 'actions', header: '', sortable: false, align: 'right',
       render: () => <button className="btn-ghost p-1.5" title="Tafsilot"><Eye className="h-4 w-4" /></button> },
   ]
@@ -483,6 +492,8 @@ export default function Calculate() {
         month={view?.month}
         editable={view?.fileInfo?.format === 'raw_records' && !locked}
         onSaveDays={detail ? (fixes) => handleSaveDays(detail.employee, fixes) : undefined}
+        onAdjusted={detail && view?.month && !locked ? () => reloadDetail(detail.employee) : undefined}
+        actor={user?.nickname || user?.email || null}
       />
     </div>
   )

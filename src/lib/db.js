@@ -43,6 +43,8 @@ export const saveRawPunches = impl.saveRawPunches
 export const getRawPunches = impl.getRawPunches
 export const getDayOverrides = impl.getDayOverrides
 export const setDayOverrides = impl.setDayOverrides
+export const getMonthData = impl.getMonthData
+export const setMonthData = impl.setMonthData
 export const appendAudit = impl.appendAudit
 export const listAudit = impl.listAudit
 

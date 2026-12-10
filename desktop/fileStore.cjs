@@ -94,7 +94,25 @@ function createFileStore(dir) {
     return { path: target, files: files.length }
   }
 
-  return { read, write, dailyBackup, backupTo, dir }
+  /**
+   * Yangilanishdan oldingi nusxa: `backups/<label>-<vaqt>/` ga baza va oy punch fayllari.
+   * Shu turdagi oxirgi BACKUP_KEEP ta papka saqlanadi.
+   */
+  function snapshot(label, now = new Date()) {
+    const root = path.join(dir, 'backups')
+    const stamp = now.toISOString().slice(0, 19).replace(/[:T]/g, '-')
+    const target = path.join(root, `${label}-${stamp}`)
+    fs.mkdirSync(target, { recursive: true })
+    const files = fs.readdirSync(dir).filter((f) => /^(db|punches-\d{4}-\d{2})\.json$/.test(f))
+    for (const f of files) fs.copyFileSync(path.join(dir, f), path.join(target, f))
+    const same = fs.readdirSync(root).filter((f) => f.startsWith(`${label}-`) && fs.statSync(path.join(root, f)).isDirectory()).sort()
+    for (const old of same.slice(0, Math.max(0, same.length - BACKUP_KEEP))) {
+      fs.rmSync(path.join(root, old), { recursive: true, force: true })
+    }
+    return { path: target, files: files.length }
+  }
+
+  return { read, write, dailyBackup, backupTo, snapshot, dir }
 }
 
 module.exports = { createFileStore, withFileLock, BACKUP_KEEP }
