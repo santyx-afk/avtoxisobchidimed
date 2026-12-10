@@ -1,8 +1,8 @@
 // Windows ilova sozlamalari: terminal (ISAPI), parol, zaxira nusxa.
 import { useEffect, useState } from 'react'
-import { Radio, KeyRound, HardDriveDownload, CheckCircle2, Loader2, AlertTriangle, Save, Upload, BellRing, Send, Play, Network, Wand2, Bot, Copy } from 'lucide-react'
+import { Radio, KeyRound, HardDriveDownload, CheckCircle2, Loader2, AlertTriangle, Save, Upload, BellRing, Send, Play, Network, Wand2, Bot, Copy, Landmark } from 'lucide-react'
 import { Field, ConfirmDialog, Modal } from './ui'
-import { desktopIsapi, desktopAuth, desktopBackup, desktopInfo, desktopAuto, desktopTelegram, desktopLan, desktopMcp } from '../lib/desktop'
+import { desktopIsapi, desktopAuth, desktopBackup, desktopInfo, desktopAuto, desktopTelegram, desktopLan, desktopMcp, desktopOnec } from '../lib/desktop'
 import * as db from '../lib/db'
 import { runDesktopAutoFetch } from '../lib/autoFetchDesktop'
 import { formatDateTime } from '../lib/format'
@@ -313,6 +313,119 @@ function AutoFetchCard() {
   )
 }
 
+/** 1C (MedHisob) avanslari (20): ulanish, xodimni moslash, avtomatik olish */
+function OnecCard() {
+  const [cfg, setCfg] = useState(null)
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState(null)
+  const reload = () => desktopOnec.getConfig().then(setCfg).catch(() => {})
+  useEffect(() => { reload() }, [])
+  const set = (k, v) => { setCfg((c) => ({ ...c, [k]: v })); setMsg(null) }
+  const FIELDS = ['mode', 'url', 'username', 'matchBy', 'autoEnabled', 'autoTime', 'odataEntity', 'odataAmountField', 'odataEmployeeField', 'odataIvmsField']
+  const payload = () => ({ ...Object.fromEntries(FIELDS.map((k) => [k, cfg[k]])), ...(password ? { password } : {}) })
+
+  async function act(name, fn) {
+    setBusy(name)
+    setMsg(null)
+    try { await fn() } catch (e) { setMsg({ ok: false, text: e.message || String(e) }) } finally { setBusy('') }
+  }
+  const save = () => act('save', async () => {
+    const r = await desktopOnec.setConfig(payload())
+    if (!r.ok) throw new Error(r.error)
+    setPassword('')
+    await reload()
+    setMsg({ ok: true, text: 'Saqlandi' })
+  })
+  const test = () => act('test', async () => {
+    const month = new Date().toISOString().slice(0, 7)
+    const r = await desktopOnec.fetch(month, payload())
+    if (!r.ok) throw new Error(r.error)
+    setMsg({ ok: true, text: `Ulandi. ${month}: ${r.items.length} ta avans${r.errors.length ? `, ${r.errors.length} ta noto'g'ri qator (${r.errors.slice(0, 3).join('; ')})` : ''}` })
+  })
+  const clearMapping = () => act('map', async () => {
+    const r = await desktopOnec.setConfig({ mapping: {} })
+    if (!r.ok) throw new Error(r.error)
+    await reload()
+    setMsg({ ok: true, text: 'Qo\'lda moslashlar tozalandi' })
+  })
+
+  if (!cfg) return null
+  const odata = cfg.mode === 'odata'
+  const mapCount = Object.keys(cfg.mapping || {}).length
+  const last = cfg.last
+  return (
+    <div className="card p-5">
+      <div className="mb-1 flex items-center gap-2">
+        <Landmark className="h-5 w-5 text-brand-500" />
+        <h3 className="font-semibold text-slate-800 dark:text-slate-100">1C (MedHisob) — avanslar</h3>
+      </div>
+      <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+        Avanslar 1C dan olinadi (Avanslar → «1C dan olish»). Bir hujjat ikki marta olinmaydi. 1C tomonida nima qilish kerakligi — <code>1C-TODO.md</code>.
+      </p>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Usul">
+          <select className="input" value={cfg.mode} onChange={(e) => set('mode', e.target.value)}>
+            <option value="http">HTTP-servis (tavsiya)</option>
+            <option value="odata">OData (standart interfeys)</option>
+          </select>
+        </Field>
+        <Field label="Manzil" hint={odata ? 'http://server/baza/odata/standard.odata' : 'http://server/baza/hs/dimed/advances'}>
+          <input className="input" value={cfg.url || ''} onChange={(e) => set('url', e.target.value)} placeholder={odata ? 'http://192.168.1.10/MedHisob/odata/standard.odata' : 'http://192.168.1.10/MedHisob/hs/dimed/advances'} />
+        </Field>
+        <Field label="1C login">
+          <input className="input" value={cfg.username || ''} onChange={(e) => set('username', e.target.value)} autoComplete="off" />
+        </Field>
+        <Field label="1C parol" hint={cfg.hasPassword ? 'Saqlangan (almashtirish uchun yangisini kiriting)' : 'Windows shifrlashi bilan saqlanadi'}>
+          <input className="input" type="password" value={password} onChange={(e) => { setPassword(e.target.value); setMsg(null) }} placeholder={cfg.hasPassword ? '••••••••' : ''} autoComplete="new-password" />
+        </Field>
+        <Field label="Xodimni moslash" hint={`Topilmaganini «1C dan olish» oynasida bir marta tanlang — eslab qolinadi${mapCount ? ` (hozir ${mapCount} ta)` : ''}`}>
+          <select className="input" value={cfg.matchBy} onChange={(e) => set('matchBy', e.target.value)}>
+            <option value="ivms">IVMS ID (bo'lmasa — F.I.Sh.)</option>
+            <option value="name">F.I.Sh. bo'yicha</option>
+          </select>
+        </Field>
+        <div className="flex flex-col justify-end gap-2">
+          <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+            <input type="checkbox" checked={!!cfg.autoEnabled} onChange={(e) => set('autoEnabled', e.target.checked)} />
+            Har kuni avtomatik olish (aniq moslanganlari)
+          </label>
+          <input type="time" className="input tabular" value={cfg.autoTime || '22:30'} onChange={(e) => set('autoTime', e.target.value)} disabled={!cfg.autoEnabled} />
+        </div>
+        {odata && (
+          <>
+            <Field label="Hujjat (entity)" hint="masalan Document_Аванс">
+              <input className="input" value={cfg.odataEntity || ''} onChange={(e) => set('odataEntity', e.target.value)} />
+            </Field>
+            <Field label="Summa maydoni">
+              <input className="input" value={cfg.odataAmountField || ''} onChange={(e) => set('odataAmountField', e.target.value)} />
+            </Field>
+            <Field label="Xodim F.I.Sh. maydoni" hint="masalan Сотрудник/Description">
+              <input className="input" value={cfg.odataEmployeeField || ''} onChange={(e) => set('odataEmployeeField', e.target.value)} />
+            </Field>
+            <Field label="Xodim IVMS ID maydoni (ixtiyoriy)" hint="masalan Сотрудник/IVMS_ID">
+              <input className="input" value={cfg.odataIvmsField || ''} onChange={(e) => set('odataIvmsField', e.target.value)} />
+            </Field>
+          </>
+        )}
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button className="btn-primary" onClick={save} disabled={!!busy}>{busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Saqlash</button>
+        <button className="btn-secondary" onClick={test} disabled={!!busy || !cfg.url}>{busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} Ulanishni tekshirish</button>
+        {mapCount > 0 && <button className="btn-ghost" onClick={clearMapping} disabled={!!busy}>Moslashlarni tozalash</button>}
+      </div>
+      {last && (
+        <p className="mt-3 text-xs text-slate-500">
+          Oxirgi avtomatik: {formatDateTime(last.at)} — {last.ok ? `${last.created} ta avans qo'shildi` : 'xato'}
+          {last.pending ? ` · ${last.pending} ta xodim moslanmagan (qo'lda oling)` : ''}
+          {last.errors?.length ? ` · ${last.errors.slice(0, 3).join('; ')}` : ''}
+        </p>
+      )}
+      {msg && <Notice ok={msg.ok}>{msg.text}</Notice>}
+    </div>
+  )
+}
+
 /** Parol berish/o'zgartirish oynasi: parol ochiq ko'rinadi (xodimga berish uchun), «Yaratish» — tasodifiy */
 function PasswordDialog({ open, title, withName, onClose, onSubmit }) {
   const [name, setName] = useState('')
@@ -521,6 +634,7 @@ export default function DesktopSettings() {
     <>
       <TerminalCard />
       <AutoFetchCard />
+      <OnecCard />
       <LanCard />
       <McpCard />
       <PasswordCard />

@@ -15,8 +15,8 @@ Yangi sessiya shu jadvaldan davom etadi.
 | B6 — avtomatik olish va Telegram | 23, 28 | `claude/b6-avto-olish-telegram` | ✅ tayyor |
 | B7 — LAN, parollar, xodim sahifasi | 16, 37 (36) | `claude/b7-lan-parollar` | ✅ tayyor |
 | B8 — MCP server | 15 | `claude/b8-mcp-server` | ✅ tayyor |
-| B9 — 1C avans va eksport | 20, 29, `1C-TODO.md` | — | ⏳ keyingi |
-| B10 — qo'shimchalar | 27, 30, 31, 32, 33, 35 | — | ⏳ |
+| B9 — 1C avans va eksport | 20, 29, `1C-TODO.md` | `claude/b9-1c-avans-eksport` | ✅ tayyor |
+| B10 — qo'shimchalar | 27, 30, 31, 32, 33, 35 | — | ⏳ keyingi |
 
 **Exe yig'ish:** Linux konteynerda wine ishlamaydi (NSIS uninstaller wine talab qiladi). Exe GitHub Actions →
 «Windows ilova» workflow'i (`workflow_dispatch`, windows-latest) bilan yig'iladi; artefakt: `Dimed-Salary-Windows`.
@@ -124,6 +124,20 @@ Yangi sessiya shu jadvaldan davom etadi.
 ### B8 — qolgan / keyingi qadam
 - MCP standart o'chiq — egasi Sozlamalarda yoqadi.
 - Keyingi: B9 (20 — 1C avanslarini olish, 29 — 1C eksport, `1C-TODO.md`).
+
+### B9 — nima qilindi
+- `desktop/onec.cjs` (main): sozlama `onec.json` (parol safeStorage), so'rov — HTTP-servis (`?month=YYYY-MM`, JSON `items`) yoki OData (`Document_…`, oy filtri, `Posted`, `$expand`), Basic auth, 30 s timeout, javobni bir xil ko'rinishga keltirish (noto'g'ri qatorlar sababi bilan). IPC `onec:getConfig/setConfig/setLast/fetch`.
+- `src/lib/onec.js`: xodimni moslash (qo'lda moslash → IVMS ID → F.I.Sh.: kirill/lotin, apostrof, x/h, q/k, otasining ismi farqi e'tiborsiz; bitta so'z — faqat nomzod), reja (yangi / avval olingan / oy yopilgan / topilmadi / tanlash kerak), import (`onec_doc_id` bilan, takror tekshiruv, audit `advance_add`, oy qayta hisobi), avtomatik (kuniga bir marta, oy boshida o'tgan oy ham; faqat aniq moslanganlar).
+- UI: Avanslar → «1C dan olish» oynasi (`OnecImportDialog`), Sozlamalar → «1C (MedHisob) — avanslar» (ulanishni tekshirish, avtomatik olish, moslashlarni tozalash).
+- 29: `src/lib/onecExport.js` — Oylik tarixi → «1C (JSON)» / «1C (Excel)» (`accrued`, `penalties`, `advance` + hujjatlari, `deductions`, `net`; yopilmagan oy — tasdiq bilan, `closed:false`).
+- `1C-TODO.md` — 1C tomoni: HTTP-servis (modul namunasi), OData varianti, maydonlar, JSON namunasi, test so'rovi, eksport formati.
+- Supabase: `advances.onec_doc_id` (+ unique index) — schema.sql.
+- Testlar: `desktop/onec.test.js`, `src/lib/b9.test.js`.
+
+### B9 — qolgan / keyingi qadam
+- 1C tomoni (`1C-TODO.md`) — 1C dasturchisi qiladi; MedHisob'dagi haqiqiy hujjat/maydon nomlari aniqlanib, HTTP-servis moduliga qo'yiladi.
+- 1C da hujjat keyin o'zgartirilsa/bekor qilinsa, ilovaga avtomatik yetmaydi (avansni qo'lda o'chirib, qayta olish).
+- Keyingi: B10 (27, 30, 31, 32, 33, 35).
 
 ---
 

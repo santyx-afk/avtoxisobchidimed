@@ -167,6 +167,10 @@ alter table public.advances drop constraint if exists advances_employee_id_fkey;
 alter table public.advances add constraint advances_employee_id_fkey
   foreign key (employee_id) references public.employees (id) on delete restrict;
 
+-- 1C (MedHisob) dan olingan avans hujjati (20-band): dublikat tekshiruvi uchun
+alter table public.advances add column if not exists onec_doc_id text;
+create unique index if not exists advances_onec_doc_idx on public.advances (onec_doc_id) where onec_doc_id is not null;
+
 -- Hisob paytidagi sozlamalar va ishchi shartlari — keyingi o'zgarishlar o'tgan oyga ta'sir qilmaydi
 alter table public.monthly_reports     add column if not exists settings_snapshot jsonb;
 alter table public.salary_calculations add column if not exists employee_snapshot jsonb;

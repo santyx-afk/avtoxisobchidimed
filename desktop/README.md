@@ -15,7 +15,7 @@ ma'lumot dastur ichidagi tugma bilan olinadi. Python agent kerak emas.
 ## Ma'lumot qayerda
 `%APPDATA%\dimed-salary\data\` — `db.json` (baza), `punches-YYYY-MM.json` (oyning xom punchlari), `auth.json` (parol hashi),
 `isapi.json` (terminal sozlamalari; parol Windows shifrlashi bilan), `auto.json` (avtomatik olish, Telegram — token shifrlangan),
-`lan.json` / `lan-users.json` (lokal tarmoq, parol xeshlari), `mcp.json` (AI ulanishi tokeni).
+`lan.json` / `lan-users.json` (lokal tarmoq, parol xeshlari), `mcp.json` (AI ulanishi tokeni), `onec.json` (1C ulanishi — parol shifrlangan).
 Har kuni `backups\` ga avtomatik nusxa olinadi (oxirgi 14 kun); ixtiyoriy — ikkinchi disk/fleshkaga ham.
 Sozlamalar → «Zaxira nusxani saqlash / tiklash».
 
@@ -23,6 +23,13 @@ Sozlamalar → «Zaxira nusxani saqlash / tiklash».
 Sozlamalar → «Avtomatik olish va Telegram»: har kuni (standart 23:00) joriy oy terminaldan olinadi, Dashboard'da
 «Bugun Уход bosmaganlar» chiqadi, Telegram'da rahbarga ro'yxat (ixtiyoriy — xodimning o'ziga) yuboriladi.
 Bot: @BotFather → /newbot → token; rahbar botga /start yozadi → «Chat ID topish». Dastur ochiq (yoki yig'ilgan) turishi kerak.
+
+## 1C (MedHisob)
+- **Avanslarni olish:** Sozlamalar → «1C (MedHisob) — avanslar» (HTTP-servis yoki OData manzili, login/parol, moslash: IVMS ID yoki F.I.Sh.).
+  Avanslar → «1C dan olish»: ro'yxat, xodimni moslash (qo'lda tanlangani eslab qolinadi), «Qo'shish» → oy qayta hisoblanadi.
+  Bir 1C hujjati ikki marta olinmaydi (`onec_doc_id`). Ixtiyoriy — har kuni avtomatik (faqat aniq moslanganlari).
+- **Eksport:** Oylik tarixi → «1C (JSON)» / «1C (Excel)» — net oylik, avans, ushlanmalar (yopilgan oy uchun).
+- 1C tomonida nima qilish kerak — [1C-TODO.md](../1C-TODO.md).
 
 ## Lokal tarmoq (brauzer orqali)
 Sozlamalar → «Lokal tarmoq…» → Yoqish (port 8787). Tarmoqdagi kompyuter/telefonda `http://<shu kompyuter IP>:8787`.
@@ -62,4 +69,4 @@ npm run desktop     # build + Electron ochiladi
 npm run dist:win    # Windows o'rnatuvchi (release/*.exe) — Windows da yoki CI da
 ```
 Kod tuzilishi: `desktop/main.cjs` (oyna, IPC), `preload.cjs` (ko'prik), `isapi.cjs` (terminal), `fileStore.cjs` (disk, qulf),
-`authStore.cjs` (parol), `notify.cjs` (Telegram), `lanServer.cjs` / `lanUsers.cjs` (lokal tarmoq), `mcpEndpoint.cjs` + `mcp/` (AI). Sayt kodi `window.dimed` orqali ulanadi (`src/lib/desktop.js`).
+`authStore.cjs` (parol), `notify.cjs` (Telegram), `lanServer.cjs` / `lanUsers.cjs` (lokal tarmoq), `mcpEndpoint.cjs` + `mcp/` (AI), `onec.cjs` (1C). Sayt kodi `window.dimed` orqali ulanadi (`src/lib/desktop.js`).
