@@ -1,8 +1,10 @@
 // Windows ilova sozlamalari: terminal (ISAPI), parol, zaxira nusxa.
 import { useEffect, useState } from 'react'
-import { Radio, KeyRound, HardDriveDownload, CheckCircle2, Loader2, AlertTriangle, Save, Upload } from 'lucide-react'
+import { Radio, KeyRound, HardDriveDownload, CheckCircle2, Loader2, AlertTriangle, Save, Upload, BellRing, Send, Play } from 'lucide-react'
 import { Field, ConfirmDialog } from './ui'
-import { desktopIsapi, desktopAuth, desktopBackup, desktopInfo } from '../lib/desktop'
+import { desktopIsapi, desktopAuth, desktopBackup, desktopInfo, desktopAuto, desktopTelegram } from '../lib/desktop'
+import { runDesktopAutoFetch } from '../lib/autoFetchDesktop'
+import { formatDateTime } from '../lib/format'
 
 const Notice = ({ ok, children }) => (
   <p className={`mt-3 flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${ok ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-300'}`}>
@@ -204,10 +206,117 @@ function BackupCard() {
   )
 }
 
+/** Har kuni avtomatik olish (23) va Telegram bildirishnoma (28) */
+function AutoFetchCard() {
+  const [cfg, setCfg] = useState(null)
+  const [token, setToken] = useState('')
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState(null)
+  const [chats, setChats] = useState(null)
+  const reload = () => desktopAuto.getConfig().then(setCfg).catch(() => {})
+  useEffect(() => { reload() }, [])
+  const set = (k, v) => { setCfg((c) => ({ ...c, [k]: v })); setMsg(null) }
+  const payload = () => ({
+    fetchEnabled: cfg.fetchEnabled, fetchTime: cfg.fetchTime, tgEnabled: cfg.tgEnabled,
+    managerChatIds: cfg.managerChatIds, notifyEmployees: cfg.notifyEmployees, ...(token ? { token } : {}),
+  })
+
+  async function act(name, fn) {
+    setBusy(name)
+    setMsg(null)
+    try { await fn() } catch (e) { setMsg({ ok: false, text: e.message || String(e) }) } finally { setBusy('') }
+  }
+  const save = () => act('save', async () => {
+    const r = await desktopAuto.setConfig(payload())
+    if (!r.ok) throw new Error(r.error)
+    setToken('')
+    await reload()
+    setMsg({ ok: true, text: 'Saqlandi' })
+  })
+  const test = () => act('test', async () => {
+    const r = await desktopTelegram.test({ managerChatIds: cfg.managerChatIds, ...(token ? { token } : {}) })
+    if (!r.ok) throw new Error(r.error)
+    setMsg({ ok: true, text: 'Test xabar yuborildi — Telegram\'ni tekshiring' })
+  })
+  const findChats = () => act('chats', async () => {
+    const r = await desktopTelegram.chats(token ? { token } : {})
+    if (!r.ok) throw new Error(r.error)
+    setChats(r.chats)
+  })
+  const runNow = () => act('run', async () => {
+    const r = await runDesktopAutoFetch({ notify: true })
+    await reload()
+    setMsg(r.ok ? { ok: true, text: `Olindi. Уход bosmaganlar: ${r.count}` } : { ok: false, text: r.errors?.join('; ') || r.error })
+  })
+  const addChat = (id) => set('managerChatIds', [...new Set([...String(cfg.managerChatIds || '').split(/[\s,;]+/).filter(Boolean), id])].join(', '))
+
+  if (!cfg) return null
+  const last = cfg.last
+  return (
+    <div className="card p-5">
+      <div className="mb-4 flex items-center gap-2">
+        <BellRing className="h-5 w-5 text-amber-500" />
+        <h3 className="font-semibold text-slate-800 dark:text-slate-100">Avtomatik olish va Telegram</h3>
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+          <input type="checkbox" checked={!!cfg.fetchEnabled} onChange={(e) => set('fetchEnabled', e.target.checked)} />
+          Har kuni terminaldan joriy oyni avtomatik olish
+        </label>
+        <Field label="Vaqti" hint="Dastur ochiq (yoki yig'ilgan) turishi kerak">
+          <input type="time" className="input tabular" value={cfg.fetchTime || '23:00'} onChange={(e) => set('fetchTime', e.target.value)} />
+        </Field>
+        <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200 sm:col-span-2">
+          <input type="checkbox" checked={!!cfg.tgEnabled} onChange={(e) => set('tgEnabled', e.target.checked)} />
+          Telegram: Уход bosmaganlar ro'yxatini rahbarga yuborish (avtomatik olishdan keyin)
+        </label>
+        <Field label="Bot tokeni" hint={cfg.hasToken ? 'Saqlangan (almashtirish uchun yangisini kiriting)' : '@BotFather → /newbot bergan token'}>
+          <input className="input" type="password" value={token} onChange={(e) => { setToken(e.target.value); setMsg(null) }} placeholder={cfg.hasToken ? '••••••••' : '123456:ABC...'} autoComplete="new-password" />
+        </Field>
+        <Field label="Rahbar chat ID (vergul bilan)" hint="Rahbar botga /start yozsin, keyin «Chat ID topish»">
+          <input className="input tabular" value={cfg.managerChatIds || ''} onChange={(e) => set('managerChatIds', e.target.value)} placeholder="123456789" />
+        </Field>
+        <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200 sm:col-span-2">
+          <input type="checkbox" checked={!!cfg.notifyEmployees} onChange={(e) => set('notifyEmployees', e.target.checked)} />
+          Xodimning o'ziga ham yuborish (Ishchilar kartochkasida Telegram chat ID kiritilganlarga)
+        </label>
+      </div>
+      {chats && (
+        <div className="mt-3 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/50">
+          {chats.length === 0 ? <p className="text-slate-500">Botga hali hech kim yozmagan. Telegram'da botni oching va /start bosing.</p> : (
+            <ul className="space-y-1">
+              {chats.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-2">
+                  <span>{c.name} <span className="tabular text-slate-500">({c.id})</span></span>
+                  <button className="btn-ghost btn-sm" onClick={() => addChat(c.id)}>Rahbarga qo'shish</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button className="btn-primary" onClick={save} disabled={!!busy}>{busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Saqlash</button>
+        <button className="btn-secondary" onClick={findChats} disabled={!!busy || (!token && !cfg.hasToken)}>Chat ID topish</button>
+        <button className="btn-secondary" onClick={test} disabled={!!busy || (!token && !cfg.hasToken)}><Send className="h-4 w-4" /> Test xabar</button>
+        <button className="btn-secondary" onClick={runNow} disabled={!!busy}>{busy === 'run' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} Hozir bajarish</button>
+      </div>
+      {last && (
+        <p className="mt-3 text-xs text-slate-500">
+          Oxirgi: {formatDateTime(last.at)} — {last.ok ? `olindi, Уход bosmaganlar: ${last.count}` : `xato: ${(last.errors || []).join('; ')}`}
+          {last.sent && (last.sent.ok ? ` · Telegram: ${last.sent.total} ta yuborildi` : ` · Telegram xatosi: ${(last.sent.failed || []).join('; ')}`)}
+        </p>
+      )}
+      {msg && <Notice ok={msg.ok}>{msg.text}</Notice>}
+    </div>
+  )
+}
+
 export default function DesktopSettings() {
   return (
     <>
       <TerminalCard />
+      <AutoFetchCard />
       <PasswordCard />
       <BackupCard />
     </>

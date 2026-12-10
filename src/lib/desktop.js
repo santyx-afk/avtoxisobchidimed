@@ -22,6 +22,18 @@ export const desktopAuth = {
   change: (oldPassword, newPassword) => api().auth.change(oldPassword, newPassword),
 }
 
+// Avtomatik olish jadvali va Telegram (token main jarayonda shifrlangan, bu yerga qaytmaydi)
+export const desktopAuto = {
+  getConfig: () => api().auto.getConfig(), // { fetchEnabled, fetchTime, tgEnabled, managerChatIds, notifyEmployees, hasToken, last, lastAutoDate }
+  setConfig: (cfg) => api().auto.setConfig(cfg), // { ok, error? }
+  setLast: (patch) => api().auto.setLast(patch),
+}
+export const desktopTelegram = {
+  send: (messages) => api().telegram.send(messages), // [{chatId, text}] -> { ok, results:[{chatId, ok, error?}] }
+  chats: (input) => api().telegram.chats(input), // { ok, chats:[{id, name, type}] }
+  test: (input) => api().telegram.test(input),
+}
+
 export const desktopIsapi = {
   getConfig: () => api().isapi.getConfig(),
   setConfig: (cfg) => api().isapi.setConfig(cfg),

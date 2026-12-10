@@ -10,6 +10,8 @@ import { REPORT_SOURCE_LABEL } from '../lib/constants'
 import { syncAgentReports } from '../lib/agentStorage'
 import * as db from '../lib/db'
 import { rankItem, idealList, hasWorkData } from '../lib/ranking'
+import MissedOutCard from '../components/MissedOutCard'
+import { DATA_UPDATED_EVENT } from '../lib/autoFetchDesktop'
 
 export default function Dashboard() {
   const [loading, setLoading] = useState(true)
@@ -18,6 +20,13 @@ export default function Dashboard() {
   const [settings, setSettings] = useState(null)
   const [month, setMonth] = useState('')
   const [calcs, setCalcs] = useState([])
+  const [reloadKey, setReloadKey] = useState(0) // terminaldan avtomatik olingach yangilanadi
+
+  useEffect(() => {
+    const on = () => setReloadKey((k) => k + 1)
+    window.addEventListener(DATA_UPDATED_EVENT, on)
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, on)
+  }, [])
 
   useEffect(() => {
     ;(async () => {
@@ -28,14 +37,14 @@ export default function Dashboard() {
         setEmployees(emps)
         setReports(reps)
         setSettings(st)
-        setMonth(reps[0]?.month || '')
+        setMonth((m) => (m && reps.some((r) => r.month === m) ? m : reps[0]?.month || ''))
       } catch (e) {
         console.error('Dashboard yuklashda xatolik:', e)
       } finally {
         setLoading(false)
       }
     })()
-  }, [])
+  }, [reloadKey])
 
   useEffect(() => {
     if (!month) {
@@ -45,7 +54,7 @@ export default function Dashboard() {
     let stale = false // oy tez almashtirilsa eski javob yangisini bosib ketmasin
     db.getCalculationsByMonth(month).then((rows) => { if (!stale) setCalcs(rows) })
     return () => { stale = true }
-  }, [month])
+  }, [month, reloadKey])
 
   const empMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees])
   const activeCount = employees.filter((e) => e.is_active).length
@@ -94,6 +103,8 @@ export default function Dashboard() {
           </select>
         )}
       </PageHeader>
+
+      <MissedOutCard />
 
       {/* Statistika kartalari */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

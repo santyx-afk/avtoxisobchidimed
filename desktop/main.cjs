@@ -6,6 +6,7 @@ const path = require('node:path')
 const { createFileStore } = require('./fileStore.cjs')
 const { createAuthStore } = require('./authStore.cjs')
 const isapi = require('./isapi.cjs')
+const notify = require('./notify.cjs')
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -96,6 +97,10 @@ function runExtraBackup(force = false) {
   return last
 }
 
+// ---------- Avtomatik olish (23) va Telegram (28); bot tokeni shifrlangan ----------
+const loadAuto = () => readJson('auto') || {}
+const autoToken = (input) => (input?.token ? String(input.token).trim() : decryptSecret(loadAuto().tgSecret))
+
 function registerIpc() {
   ipcMain.on('store:read', (e, name) => {
     e.returnValue = STORE_NAME_RE.test(String(name)) ? store.read(name) : null
@@ -138,6 +143,48 @@ function registerIpc() {
       return { ok: true, ...res }
     } catch (err) {
       return { ok: false, error: describeError(err) }
+    }
+  })
+
+  ipcMain.handle('auto:getConfig', () => {
+    const saved = loadAuto()
+    return { ...notify.publicAutoConfig(saved, decryptSecret(saved.tgSecret)), last: saved.last || null, lastAutoDate: saved.lastAutoDate || null }
+  })
+  ipcMain.handle('auto:setConfig', (_e, input) => {
+    try {
+      const { last, lastAutoDate } = loadAuto()
+      writeJson('auto', { ...notify.mergeAutoConfig(loadAuto(), input, encryptSecret), last, lastAutoDate })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err.message }
+    }
+  })
+  ipcMain.handle('auto:setLast', (_e, patch) => {
+    const next = { ...loadAuto() }
+    if (patch?.last !== undefined) next.last = patch.last
+    if (patch?.lastAutoDate !== undefined) next.lastAutoDate = String(patch.lastAutoDate)
+    writeJson('auto', next)
+    return { ok: true }
+  })
+  ipcMain.handle('telegram:send', async (_e, messages) => {
+    try {
+      return { ok: true, results: await notify.sendMessages(autoToken(), Array.isArray(messages) ? messages.slice(0, 200) : []) }
+    } catch (err) {
+      return { ok: false, error: err.message }
+    }
+  })
+  ipcMain.handle('telegram:chats', async (_e, input) => {
+    try { return { ok: true, chats: await notify.recentChats(autoToken(input)) } } catch (err) { return { ok: false, error: err.message } }
+  })
+  ipcMain.handle('telegram:test', async (_e, input) => {
+    const ids = notify.parseChatIds(input?.managerChatIds ?? loadAuto().managerChatIds)
+    if (!ids.length) return { ok: false, error: 'Rahbar chat ID kiritilmagan' }
+    try {
+      const results = await notify.sendMessages(autoToken(input), ids.map((chatId) => ({ chatId, text: '✅ Dimed Salary: Telegram bildirishnoma ulandi.' })))
+      const bad = results.find((r) => !r.ok)
+      return bad ? { ok: false, error: bad.error, results } : { ok: true, results }
+    } catch (err) {
+      return { ok: false, error: err.message }
     }
   })
 
@@ -194,6 +241,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: false, // yig'ilgan oynada ham 23:00 dagi avtomatik olish o'z vaqtida ishlasin
     },
   })
   win.loadFile(path.join(__dirname, '..', 'dist-desktop', 'index.html'))

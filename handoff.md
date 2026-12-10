@@ -12,8 +12,8 @@ Yangi sessiya shu jadvaldan davom etadi.
 | B3 — tarix va snapshot | 8, 34 | `claude/b3-snapshot-tarix` | ✅ tayyor |
 | B4 — xodimlar, reyting, validatsiya | 12, 13, 17 | `claude/b4-xodimlar-reyting` | ✅ tayyor |
 | B5 — logo, bayram, zaxira, oyni yopish | 19, 24, 25, 26 | `claude/b5-logo-bayram-zaxira` | ✅ tayyor |
-| B6 — avtomatik olish va Telegram | 23, 28 | — | ⏳ keyingi |
-| B7 — LAN, parollar, xodim sahifasi | 16, 37 (36) | — | ⏳ |
+| B6 — avtomatik olish va Telegram | 23, 28 | `claude/b6-avto-olish-telegram` | ✅ tayyor |
+| B7 — LAN, parollar, xodim sahifasi | 16, 37 (36) | — | ⏳ keyingi |
 | B8 — MCP server | 15 | — | ⏳ |
 | B9 — 1C avans va eksport | 20, 29, `1C-TODO.md` | — | ⏳ |
 | B10 — qo'shimchalar | 27, 30, 31, 32, 33, 35 | — | ⏳ |
@@ -74,6 +74,16 @@ Yangi sessiya shu jadvaldan davom etadi.
 ### B5 — qolgan / keyingi qadam
 - 2027 hayit sanalari e'lon qilingach `UZ_EID`ga qo'shing (yoki qo'lda Sozlamalarda).
 - Keyingi: B6 (23 — har kuni 23:00 terminaldan avtomatik olish + Dashboard «bugun Уход bosmaganlar», 28 — Telegram).
+
+### B6 — nima qilindi
+- **Avtomatik olish (23):** Sozlamalar → «Avtomatik olish va Telegram»: yoqish + vaqt (standart 23:00). Renderer har daqiqada tekshiradi (`AutoFetchRunner` → `autoFetchTick`): vaqt kelgan, bugun hali olinmagan va terminal sozlangan bo'lsa — joriy oy terminaldan olinadi va hisoblanadi (`processIvmsFile`, qo'lda tuzatishlar saqlanadi). Oy almashganda o'tgan oy ham bir marta qayta olinadi; yopilgan oy o'tkaziladi. Oyna yig'ilganda ham ishlashi uchun `backgroundThrottling: false`. **Dastur ochiq (yoki yig'ilgan) turishi kerak** — yopiq bo'lsa olinmaydi.
+- **Dashboard:** «Bugun Уход bosmaganlar» kartasi (bugun ma'lumot bo'lmasa — oxirgi ma'lumotli kun), smenali xodimlar chiqarilgan; Windows ilovada «Terminaldan yangilash» tugmasi (Telegram yubormaydi, jadval kunini band qilmaydi). Olishdan keyin Dashboard statistikasi ham yangilanadi.
+- **Telegram (28):** bot tokeni main jarayonda OS shifrlashi bilan saqlanadi (`desktop/notify.cjs`, `auto.json`), rendererga qaytmaydi. Rahbar chat ID(lar)iga ro'yxat (hamma bosgan bo'lsa — tasdiq; olishda xato bo'lsa — ogohlantirish). Ixtiyoriy: xodimning o'ziga (Ishchilar kartochkasida «Telegram chat ID»). Payslip/pul yuborilmaydi. «Chat ID topish» (getUpdates), «Test xabar», «Hozir bajarish» tugmalari; oxirgi natija kartada ko'rinadi.
+- Supabase: `employees.telegram_chat_id text` (schema.sql).
+- Sozlash: @BotFather → /newbot → token; rahbar botga /start yozadi → «Chat ID topish» → «Rahbarga qo'shish» → Saqlash → «Test xabar».
+
+### B6 — qolgan / keyingi qadam
+- Keyingi: B7 (16 — LAN HTTP server, 37 — parol bilan kirish: boshqaruvchi/xodim, tuzatish so'rovlari).
 
 ---
 

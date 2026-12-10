@@ -28,6 +28,16 @@ contextBridge.exposeInMainWorld('dimed', {
       return () => ipcRenderer.removeListener('isapi:progress', handler)
     },
   },
+  auto: {
+    getConfig: () => ipcRenderer.invoke('auto:getConfig'),
+    setConfig: (cfg) => ipcRenderer.invoke('auto:setConfig', cfg),
+    setLast: (patch) => ipcRenderer.invoke('auto:setLast', patch),
+  },
+  telegram: {
+    send: (messages) => ipcRenderer.invoke('telegram:send', messages),
+    chats: (input) => ipcRenderer.invoke('telegram:chats', input),
+    test: (input) => ipcRenderer.invoke('telegram:test', input),
+  },
   backup: {
     save: () => ipcRenderer.invoke('backup:save'),
     restore: () => ipcRenderer.invoke('backup:restore'),

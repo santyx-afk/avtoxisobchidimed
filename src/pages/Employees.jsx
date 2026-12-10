@@ -9,12 +9,13 @@ import { parseBulkSalary, matchBulkSalary } from '../lib/bulkImport'
 import * as db from '../lib/db'
 import { withTermsHistory, termsChanged, currentMonth } from '../lib/termsHistory'
 import { employeeWarnings } from '../lib/employeeChecks'
+import { IS_DESKTOP } from '../lib/config'
 
 // Dushanbadan boshlab tartib (0=Yakshanba oxirida)
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]
 
 const emptyForm = {
-  name: '', ivms_person_id: '', calc_type: 'fix', monthly_salary: '', hourly_rate: '', daily_rate: '',
+  name: '', ivms_person_id: '', telegram_chat_id: '', calc_type: 'fix', monthly_salary: '', hourly_rate: '', daily_rate: '',
   work_start: '08:00', work_end: '17:00', lunch_minutes: 60,
   department: 'Dimed', position: '', is_active: true,
   duty_24h: false, two_shifts: false, duty_days: 10, // sutkalik smena (24 soat) va oyiga kutilgan sutkalar soni
@@ -287,6 +288,7 @@ function EmployeeForm({ employee, onClose, onSaved }) {
           ...emptyForm,
           ...employee,
           ivms_person_id: employee.ivms_person_id ?? '',
+          telegram_chat_id: employee.telegram_chat_id ?? '',
           monthly_salary: employee.monthly_salary ?? '',
           hourly_rate: employee.hourly_rate ?? '',
           daily_rate: employee.daily_rate ?? '',
@@ -361,6 +363,9 @@ function EmployeeForm({ employee, onClose, onSaved }) {
     }
     const pid = String(form.ivms_person_id ?? '').trim()
     if (pid || employee?.ivms_person_id) payload.ivms_person_id = pid || null
+    const tg = String(form.telegram_chat_id ?? '').trim()
+    if (tg && !/^-?\d{3,}$/.test(tg)) return setError('Telegram chat ID faqat raqamlardan iborat bo\'ladi')
+    if (tg || employee?.telegram_chat_id) payload.telegram_chat_id = tg || null
 
     setBusy(true)
     try {
@@ -384,6 +389,12 @@ function EmployeeForm({ employee, onClose, onSaved }) {
         <Field label="IVMS ID (ixtiyoriy)" hint="IVMS dagi «Идентификатор человека». Kiritilsa — ism o'rniga shu bo'yicha moslanadi (bir xil ismlilar uchun kerak). Fayl yuklanganda avtomatik to'ldiriladi.">
           <input className="input tabular" value={form.ivms_person_id} onChange={(e) => set('ivms_person_id', e.target.value)} placeholder="masalan 1001" />
         </Field>
+
+        {IS_DESKTOP && (
+          <Field label="Telegram chat ID (ixtiyoriy)" hint="Уход bosilmagan kuni xodimning o'ziga xabar uchun (Sozlamalar → Telegram → «Chat ID topish»)">
+            <input className="input tabular" value={form.telegram_chat_id} onChange={(e) => set('telegram_chat_id', e.target.value)} placeholder="123456789" />
+          </Field>
+        )}
 
         <Field label="Hisoblash turi" required>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
