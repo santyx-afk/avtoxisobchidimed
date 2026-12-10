@@ -1,8 +1,8 @@
 // Windows ilova sozlamalari: terminal (ISAPI), parol, zaxira nusxa.
 import { useEffect, useState } from 'react'
-import { Radio, KeyRound, HardDriveDownload, CheckCircle2, Loader2, AlertTriangle, Save, Upload, BellRing, Send, Play, Network, Wand2 } from 'lucide-react'
+import { Radio, KeyRound, HardDriveDownload, CheckCircle2, Loader2, AlertTriangle, Save, Upload, BellRing, Send, Play, Network, Wand2, Bot, Copy } from 'lucide-react'
 import { Field, ConfirmDialog, Modal } from './ui'
-import { desktopIsapi, desktopAuth, desktopBackup, desktopInfo, desktopAuto, desktopTelegram, desktopLan } from '../lib/desktop'
+import { desktopIsapi, desktopAuth, desktopBackup, desktopInfo, desktopAuto, desktopTelegram, desktopLan, desktopMcp } from '../lib/desktop'
 import * as db from '../lib/db'
 import { runDesktopAutoFetch } from '../lib/autoFetchDesktop'
 import { formatDateTime } from '../lib/format'
@@ -470,12 +470,59 @@ function LanCard() {
   )
 }
 
+/** AI (MCP) ulanishi (15): Claude Desktop kabi AI ilova shu dastur ma'lumotlarini o'qiydi va tasdiq bilan o'zgartiradi */
+function McpCard() {
+  const [st, setSt] = useState(null)
+  const [form, setForm] = useState({ enabled: false, port: 8788 })
+  const [msg, setMsg] = useState(null)
+  const reload = () => desktopMcp.getStatus().then((s) => { setSt(s); setForm({ enabled: !!s.enabled, port: s.port }) }).catch(() => {})
+  useEffect(() => { reload() }, [])
+  async function save(extra = {}) {
+    setMsg(null)
+    const r = await desktopMcp.setConfig({ enabled: form.enabled, port: Number(form.port), ...extra })
+    setMsg(r.ok ? { ok: true, text: extra.newToken ? 'Yangi token yaratildi' : 'Saqlandi' } : { ok: false, text: r.error })
+    reload()
+  }
+  if (!st) return null
+  const snippet = JSON.stringify(st.claudeConfig, null, 2)
+  return (
+    <div className="card p-5">
+      <div className="mb-4 flex items-center gap-2">
+        <Bot className="h-5 w-5 text-violet-500" />
+        <h3 className="font-semibold text-slate-800 dark:text-slate-100">AI (MCP) ulanishi</h3>
+      </div>
+      <p className="mb-3 text-sm text-slate-500">
+        Claude Desktop kabi AI ilova xodimlar, oy hisobi, muammoli kunlar va avanslarni o'qiydi; kunni tuzatish, avans qo'shish va
+        qayta hisoblash — faqat sizning tasdig'ingiz bilan, shu dastur orqali (audit logda «AI (MCP)»). Faqat shu kompyuterdan (127.0.0.1, token bilan).
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex items-center gap-2 pb-2 text-sm text-slate-700 dark:text-slate-200">
+          <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> Yoqish
+        </label>
+        <Field label="Port"><input className="input tabular w-28" value={form.port} onChange={(e) => setForm({ ...form, port: e.target.value })} /></Field>
+        <button className="btn-primary" onClick={() => save()}><Save className="h-4 w-4" /> Saqlash</button>
+        {st.enabled && <button className="btn-ghost" onClick={() => save({ newToken: true })}>Tokenni yangilash</button>}
+      </div>
+      <p className="mt-2 text-xs text-slate-500">
+        {st.running ? <span className="text-emerald-600">Ishlayapti (127.0.0.1:{st.port}).</span> : st.error ? <span className="text-red-600">{st.error}</span> : "O'chirilgan — AI faqat o'qiy oladi (dastur yopiq rejimi)."}
+      </p>
+      <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">Claude Desktop → Settings → Developer → Edit Config (claude_desktop_config.json):</p>
+      <pre className="mt-1 max-h-56 overflow-auto rounded-xl bg-slate-900 p-3 text-xs text-slate-100">{snippet}</pre>
+      <button className="btn-secondary btn-sm mt-2" onClick={() => navigator.clipboard?.writeText(snippet).then(() => setMsg({ ok: true, text: 'Nusxa olindi' }))}>
+        <Copy className="h-3.5 w-3.5" /> Nusxa olish
+      </button>
+      {msg && <Notice ok={msg.ok}>{msg.text}</Notice>}
+    </div>
+  )
+}
+
 export default function DesktopSettings() {
   return (
     <>
       <TerminalCard />
       <AutoFetchCard />
       <LanCard />
+      <McpCard />
       <PasswordCard />
       <BackupCard />
     </>

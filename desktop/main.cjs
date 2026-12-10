@@ -9,6 +9,7 @@ const isapi = require('./isapi.cjs')
 const notify = require('./notify.cjs')
 const { createLanServer, localAddresses } = require('./lanServer.cjs')
 const { createLanUsers } = require('./lanUsers.cjs')
+const { createMcpEndpoint, newToken } = require('./mcpEndpoint.cjs')
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -143,6 +144,39 @@ async function startLan() {
 const lanStatus = () => ({ ...loadLanConfig(), ...lanState, addresses: localAddresses() })
 const lanTry = (fn) => { try { return { ok: true, result: fn() } } catch (e) { return { ok: false, error: e.message } } }
 
+// ---------- AI (MCP) ulanishi (15): localhost endpoint, token `data/mcp.json` da ----------
+const MCP_DEFAULTS = { enabled: false, port: 8788 }
+const loadMcp = () => ({ ...MCP_DEFAULTS, ...(readJson('mcp') || {}) })
+let mcp = null
+let mcpState = { running: false, error: null }
+async function stopMcp() {
+  if (mcp) { const s = mcp; mcp = null; await s.close().catch(() => {}) }
+  mcpState = { running: false, error: null }
+}
+async function startMcp() {
+  await stopMcp()
+  const cfg = loadMcp()
+  if (!cfg.enabled) return
+  if (!cfg.token) { cfg.token = newToken(); writeJson('mcp', cfg) }
+  const ep = createMcpEndpoint({ token: cfg.token, bridge: bridgeToRenderer })
+  try {
+    await ep.listen(cfg.port)
+    mcp = ep
+    mcpState = { running: true, error: null }
+  } catch (e) {
+    mcpState = { running: false, error: e.code === 'EADDRINUSE' ? `Port ${cfg.port} band — boshqa port tanlang` : e.message }
+  }
+}
+/** Claude Desktop uchun config (haqiqiy yo'llar bilan): exe Node rejimida MCP serverni ishga tushiradi */
+function mcpStatus() {
+  const { token, ...cfg } = loadMcp()
+  const script = path.join(__dirname, 'mcp', 'server.cjs').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`)
+  return {
+    ...cfg, ...mcpState, hasToken: !!token,
+    claudeConfig: { mcpServers: { 'dimed-salary': { command: process.execPath, args: [script], env: { ELECTRON_RUN_AS_NODE: '1', DIMED_DATA_DIR: store.dir } } } },
+  }
+}
+
 function registerIpc() {
   ipcMain.on('store:read', (e, name) => {
     e.returnValue = STORE_NAME_RE.test(String(name)) ? store.read(name) : null
@@ -238,6 +272,14 @@ function registerIpc() {
     clearTimeout(p.timer)
     if (reply?.ok) p.resolve(reply.result)
     else p.reject(new Error(reply?.error || 'Xatolik'))
+  })
+  ipcMain.handle('mcp:getStatus', () => mcpStatus())
+  ipcMain.handle('mcp:setConfig', async (_e, input) => {
+    const port = Number(input?.port)
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) return { ok: false, error: 'Port 1024–65535 oralig\'ida bo\'lsin' }
+    writeJson('mcp', { ...loadMcp(), enabled: !!input.enabled, port, ...(input.newToken ? { token: newToken() } : {}) })
+    await startMcp()
+    return { ok: !mcpState.error, error: mcpState.error, status: mcpStatus() }
   })
   ipcMain.handle('lan:getStatus', () => lanStatus())
   ipcMain.handle('lan:setConfig', async (_e, input) => {
@@ -338,8 +380,9 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
   createWindow()
   startLan().catch(() => {}) // yoqilgan bo'lsa — lokal tarmoq serveri
+  startMcp().catch(() => {}) // yoqilgan bo'lsa — AI (MCP) ulanishi
 })
-app.on('before-quit', () => { stopLan() })
+app.on('before-quit', () => { stopLan(); stopMcp() })
 
 app.on('second-instance', () => {
   if (win) { if (win.isMinimized()) win.restore(); win.focus() }

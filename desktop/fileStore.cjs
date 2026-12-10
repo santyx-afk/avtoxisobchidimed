@@ -3,6 +3,33 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const BACKUP_KEEP = 14
+const LOCK_STALE_MS = 10e3 // ilova yiqilib qolgan qulf shundan keyin eskirgan hisoblanadi
+const LOCK_WAIT_MS = 3e3
+
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+
+/**
+ * Fayl qulfi (boshqa jarayon — masalan MCP server — bilan bir vaqtda yozmaslik uchun): `<fayl>.lock` 'wx' bilan.
+ * Band bo'lsa kutadi; eskirgan qulfni olib tashlaydi.
+ */
+function withFileLock(target, fn) {
+  const lock = `${target}.lock`
+  const until = Date.now() + LOCK_WAIT_MS
+  for (;;) {
+    try {
+      fs.closeSync(fs.openSync(lock, 'wx'))
+      break
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e
+      let age = 0
+      try { age = Date.now() - fs.statSync(lock).mtimeMs } catch (err) { continue } // shu orada bo'shadi
+      if (age > LOCK_STALE_MS) { try { fs.unlinkSync(lock) } catch (err) { /* boshqasi olib tashladi */ } continue }
+      if (Date.now() > until) throw new Error('Ma\'lumot fayli band (boshqa jarayon yozmoqda) — qayta urinib ko\'ring')
+      sleepSync(25)
+    }
+  }
+  try { return fn() } finally { try { fs.unlinkSync(lock) } catch (e) { /* e'tiborsiz */ } }
+}
 
 function createFileStore(dir) {
   fs.mkdirSync(dir, { recursive: true })
@@ -24,8 +51,10 @@ function createFileStore(dir) {
   function write(name, text) {
     const target = file(name)
     const tmp = `${target}.tmp`
-    fs.writeFileSync(tmp, text, 'utf8')
-    fs.renameSync(tmp, target) // yarim yozilgan fayl qolmaydi
+    withFileLock(target, () => {
+      fs.writeFileSync(tmp, text, 'utf8')
+      fs.renameSync(tmp, target) // yarim yozilgan fayl qolmaydi
+    })
     cache.set(name, text)
   }
 
@@ -68,4 +97,4 @@ function createFileStore(dir) {
   return { read, write, dailyBackup, backupTo, dir }
 }
 
-module.exports = { createFileStore, BACKUP_KEEP }
+module.exports = { createFileStore, withFileLock, BACKUP_KEEP }

@@ -28,6 +28,10 @@ contextBridge.exposeInMainWorld('dimed', {
       return () => ipcRenderer.removeListener('isapi:progress', handler)
     },
   },
+  mcp: {
+    getStatus: () => ipcRenderer.invoke('mcp:getStatus'),
+    setConfig: (cfg) => ipcRenderer.invoke('mcp:setConfig', cfg),
+  },
   lan: {
     onRequest: (cb) => {
       const handler = (_e, req) => cb(req)
