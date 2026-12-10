@@ -7,6 +7,7 @@ import { CALC_TYPE_LABEL } from '../lib/constants'
 import RateGroups from '../components/RateGroups'
 import { parseBulkSalary, matchBulkSalary } from '../lib/bulkImport'
 import * as db from '../lib/db'
+import { withTermsHistory, termsChanged, currentMonth } from '../lib/termsHistory'
 
 // Dushanbadan boshlab tartib (0=Yakshanba oxirida)
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]
@@ -278,6 +279,7 @@ function EmployeeForm({ employee, onClose, onSaved }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [showAdvanced, setShowAdvanced] = useState(false)
+  const [effectiveMonth, setEffectiveMonth] = useState(currentMonth()) // oylik/jadval o'zgarishi qaysi oydan amal qiladi
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
   const numOrNull = (v) => (v === '' || v === null || v === undefined ? null : Number(v))
 
@@ -337,7 +339,8 @@ function EmployeeForm({ employee, onClose, onSaved }) {
 
     setBusy(true)
     try {
-      if (employee) await db.updateEmployee(employee.id, payload)
+      // oylik/jadval o'zgarsa — tarixga yoziladi: o'tgan oylar o'sha paytdagi shartlar bilan hisoblanadi
+      if (employee) await db.updateEmployee(employee.id, withTermsHistory(employee, payload, effectiveMonth))
       else await db.createEmployee(payload)
       onSaved()
     } catch (err) {
@@ -516,6 +519,16 @@ function EmployeeForm({ employee, onClose, onSaved }) {
           <Toggle checked={form.is_active} onChange={(v) => set('is_active', v)} />
         </div>
 
+        {employee && termsChanged(employee, termsPreview(form)) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50/50 px-4 py-3 dark:border-brand-500/30 dark:bg-brand-500/10">
+            <div>
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Oylik / jadval o'zgardi — qaysi oydan amal qiladi?</p>
+              <p className="text-xs text-slate-400">Oldingi oylar eski shartlar bilan qoladi («Qayta hisoblash»da ham). Tarix saqlanadi.</p>
+            </div>
+            <input type="month" className="input w-auto tabular" value={effectiveMonth} onChange={(e) => setEffectiveMonth(e.target.value)} />
+          </div>
+        )}
+
         {error && <div className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-500/10 dark:text-red-300">{error}</div>}
 
         <div className="flex justify-end gap-2 pt-2">
@@ -527,6 +540,24 @@ function EmployeeForm({ employee, onClose, onSaved }) {
       </form>
     </Modal>
   )
+}
+
+/** Formadagi hisobga ta'sir qiladigan shartlar (o'zgarganini ko'rsatish uchun; saqlashdagi payload bilan bir xil qoidalar) */
+function termsPreview(form) {
+  const shiftBased = form.duty_24h || form.two_shifts
+  const num = (v) => (v === '' || v == null ? null : Number(v))
+  return {
+    calc_type: form.calc_type,
+    monthly_salary: form.calc_type === 'fix' ? num(form.monthly_salary) : null,
+    daily_rate: form.calc_type === 'daily' ? num(form.daily_rate) : null,
+    work_start: form.work_start,
+    work_end: shiftBased ? form.work_start : form.work_end,
+    lunch_minutes: Number(form.lunch_minutes) || 0,
+    work_days: Array.isArray(form.work_days) && form.work_days.length > 0 ? form.work_days : null,
+    duty_24h: !!form.duty_24h,
+    two_shifts: !!form.two_shifts,
+    duty_days: shiftBased ? Number(form.duty_days) : null,
+  }
 }
 
 const SAMPLE_BULK = `Aliyeva Nigora\t4500000
@@ -547,7 +578,8 @@ function BulkSalaryModal({ employees, onClose, onSaved }) {
     setBusy(true)
     setError('')
     try {
-      await db.updateEmployeesBulk(matched.map((m) => ({ id: m.id, patch: m.patch })))
+      const byId = new Map(employees.map((e) => [e.id, e]))
+      await db.updateEmployeesBulk(matched.map((m) => ({ id: m.id, patch: withTermsHistory(byId.get(m.id), m.patch) })))
       setDone(matched.length)
       setTimeout(onSaved, 900)
     } catch (e) {

@@ -3,6 +3,7 @@ import { Plus, Trash2, Loader2, Check } from 'lucide-react'
 import { Modal, MoneyInput } from './ui'
 import { RATE_TYPES, initialGroups, newGroup, assignEmployees, groupPatches } from '../lib/rateGroups'
 import * as db from '../lib/db'
+import { withTermsHistory } from '../lib/termsHistory'
 
 /** Guruh stavkalari: guruh (masalan «Tungi hamshiralar»), turi (oylik / smena uchun), summa, xodimlar */
 export default function RateGroups({ employees, savedGroups, onClose, onSaved }) {
@@ -20,7 +21,8 @@ export default function RateGroups({ employees, savedGroups, onClose, onSaved })
     try {
       const patches = groupPatches(groups)
       setBusy(true)
-      if (patches.length) await db.updateEmployeesBulk(patches)
+      // oylik o'zgarishi tarixga yoziladi (joriy oydan amal qiladi)
+      if (patches.length) await db.updateEmployeesBulk(patches.map((p) => ({ ...p, patch: withTermsHistory(byId.get(p.id), p.patch) })))
       await db.updateSettings({ rate_groups: groups })
       onSaved(patches.length)
     } catch (e) {

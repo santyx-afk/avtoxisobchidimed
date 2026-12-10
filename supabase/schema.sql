@@ -168,6 +168,8 @@ alter table public.advances add constraint advances_employee_id_fkey
 -- Hisob paytidagi sozlamalar va ishchi shartlari — keyingi o'zgarishlar o'tgan oyga ta'sir qilmaydi
 alter table public.monthly_reports     add column if not exists settings_snapshot jsonb;
 alter table public.salary_calculations add column if not exists employee_snapshot jsonb;
+-- Xodim shartlari (oylik, jadval) o'zgarish tarixi: [{from:'YYYY-MM', terms, changed_at}] — hisob o'sha oy shartlari bilan
+alter table public.employees           add column if not exists terms_history jsonb;
 
 -- Oyiga bitta hisobot: eski dublikatlardan eng oxirgisi qoladi (ilova ham shuni ko'rsatardi)
 delete from public.monthly_reports r

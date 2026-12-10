@@ -69,9 +69,10 @@ export default function Calculate() {
     setError('')
     setAddedMsg('')
     try {
-      await recalculateMonth(view.month, { useCurrent: true }) // hozirgi oylik/sozlamalar bilan
+      // o'sha oyda amalda bo'lgan oylik (tarix) va hozirgi sozlamalar bilan
+      const res = await recalculateMonth(view.month, { useCurrent: true })
       setView(await loadMonthView(view.month))
-      setAddedMsg('Oylik qayta hisoblandi.')
+      setAddedMsg(['Oylik qayta hisoblandi.', ...(res?.warnings || [])].join(' '))
     } catch (err) {
       setError(err.message || 'Qayta hisoblashda xatolik')
     } finally {
