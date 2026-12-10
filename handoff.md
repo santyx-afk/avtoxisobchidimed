@@ -8,8 +8,8 @@ Yangi sessiya shu jadvaldan davom etadi.
 | Bosqich | Bandlar | Branch | Holat |
 |---|---|---|---|
 | B1 — hisob xatolari | 2–7, 9, 14, 22 (11) | `claude/b1-hisob-tuzatishlari` | ✅ tayyor |
-| B2 — tuzatishlar saqlanishi, qo'lda tuzatish UI | 1, 10, 18, 21 | — | ⏳ keyingi |
-| B3 — tarix va snapshot | 8, 34 | — | ⏳ |
+| B2 — tuzatishlar saqlanishi, qo'lda tuzatish UI | 1, 10, 18, 21 | `claude/b2-tuzatishlar` | ✅ tayyor |
+| B3 — tarix va snapshot | 8, 34 | — | ⏳ keyingi |
 | B4 — xodimlar, reyting, validatsiya | 12, 13, 17 | — | ⏳ |
 | B5 — logo, bayram, zaxira, oyni yopish | 19, 24, 25, 26 | — | ⏳ |
 | B6 — avtomatik olish va Telegram | 23, 28 | — | ⏳ |
@@ -32,9 +32,20 @@ Yangi sessiya shu jadvaldan davom etadi.
 - `recalculateMonth`: nofaol xodim, shu oyda ishlagan kuni bo'lmasa, hisobdan chiqadi (ishlagan bo'lsa haqi saqlanadi — oy yopilmasdan ketgan xodim puli yo'qolmasin).
 - Xom punchlar oy bo'yicha saqlanadi: desktop — `data/punches-YYYY-MM.json`, demo — localStorage, Supabase — `settings` jadvali (`punches:YYYY-MM` kaliti, sxema o'zgarmaydi). «Qayta hisoblash» (va avans o'zgarishi) ular bo'lsa juftlikni qaytadan quradi; qo'lda tuzatilgan kunlar saqlanadi (`calcEmployeeSalary({ dayOverrides })`).
 
-### B1 — qolgan / keyingi qadam
-- Noyabrni terminaldan **qayta olish** kerak (xom punchlar faqat yangi olishda saqlanadi). ⚠️ Qayta olish hozircha qo'lda tuzatishlarni o'chiradi — B2 (`day_overrides`) tugaguncha Noyabrni qayta olmang yoki tuzatishlarni qayta kiritishga tayyor turing.
-- Keyingi: B2.
+### B1 — qolgan
+- Noyabrni terminaldan **qayta olish** kerak (xom punchlar faqat yangi olishda saqlanadi). B2 merge qilingach, qo'lda tuzatishlar qayta olishda saqlanadi.
+
+### B2 — nima qilindi
+- **Tuzatishlar alohida saqlanadi** (`day_overrides`, oy bo'yicha: desktop/demo — `db.json` ichida `day_overrides`, Supabase — `settings` `overrides:YYYY-MM`). Har qayta olish (`processIvmsFile`) va qayta hisobda avtomatik qayta qo'llanadi. Eski oylardagi tuzatishlar (faqat attendance dagi «Qo'lda tuzatilgan») birinchi ishlatishda ko'chiriladi (`loadDayOverrides` / `mergeOverrides`).
+- Tuzatishda kunning asl holati (`orig`) saqlanadi → «Tuzatishni bekor qilish» kunni asl holiga qaytaradi.
+- `saveDayFixes(month, fixes, { actor })`: bir nechta kun birdan, audit log (`audit_log`: kim, qachon, xodim, kun, oldin → keyin, izoh). Ko'rish: Sozlamalar → «O'zgarishlar jurnali».
+- Tuzatish oynasi (`SalaryDetail`): faqat soat (sana qatordan, chiqish < kirish → ertasi kun), muammoli punch vaqti avtomatik (masalan «Ketaman bosilmagan 12:57» → kirish 12:57), tez tugmalar (jadval boshi / tugashi / to'liq kun / kelmagan), izoh, belgilab ommaviy tuzatish, «Faqat muammoli kunlar» filtri, saqlangach keyingi muammoli kun ochiladi, muammoli qatorlar sariq.
+- «Oylik hisoblash» jadvalida «Muammoli kun» ustuni (har xodim bo'yicha soni). Qisqa smena ham ogohlantirishlar ro'yxatida.
+- Terminaldan qayta olish tasdig'i matni: tuzatishlar saqlanadi.
+
+### B2 — qolgan / keyingi qadam
+- Audit log hozircha faqat kun tuzatishlarini yozadi; boshqa o'zgarishlar (avans, xodim) B7 (rollar) bilan qo'shiladi.
+- Keyingi: B3 (8, 34 — snapshot va oylik o'zgarish tarixi).
 
 ---
 

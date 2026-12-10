@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS } from '../lib/constants'
 import { IS_DEMO } from '../lib/db'
 import { SUPABASE_URL, IS_DESKTOP } from '../lib/config'
 import DesktopSettings from '../components/DesktopSettings'
+import AuditLog from '../components/AuditLog'
 import * as db from '../lib/db'
 
 export default function Settings() {
@@ -186,6 +187,7 @@ export default function Settings() {
 
         {/* Windows ilova: terminal, parol, zaxira */}
         {IS_DESKTOP && <DesktopSettings />}
+        <AuditLog />
 
         {/* IVMS Agent (Windows ilovada kerak emas — turniketdan to'g'ridan-to'g'ri olinadi) */}
         {!IS_DESKTOP && (

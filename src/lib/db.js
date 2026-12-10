@@ -38,6 +38,10 @@ export const getAttendanceByReport = impl.getAttendanceByReport
 export const saveMonthReport = impl.saveMonthReport
 export const saveRawPunches = impl.saveRawPunches
 export const getRawPunches = impl.getRawPunches
+export const getDayOverrides = impl.getDayOverrides
+export const setDayOverrides = impl.setDayOverrides
+export const appendAudit = impl.appendAudit
+export const listAudit = impl.listAudit
 
 export const getCalculationsByReport = impl.getCalculationsByReport
 export const getCalculationsByMonth = impl.getCalculationsByMonth

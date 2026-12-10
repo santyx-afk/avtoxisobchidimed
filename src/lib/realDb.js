@@ -202,6 +202,37 @@ export async function replaceCalculationsForReport(reportId, records, settingsSn
 }
 
 /** Barcha hisobotlar natijalari (tarix grafigi uchun — faqat yig'indiga kerakli ustunlar) */
+// Qo'lda tuzatishlar va audit log ham settings jadvalida (kalitlar `overrides:YYYY-MM`, `audit_log`)
+async function getKey(key) {
+  const { data, error } = await supabase.from('settings').select('value').eq('key', key).maybeSingle()
+  check(error)
+  return data?.value ?? null
+}
+async function setKey(key, value) {
+  const { error } = await supabase.from('settings').upsert({ key, value })
+  check(error)
+}
+
+export async function getDayOverrides(month) {
+  const v = await getKey(`overrides:${month}`)
+  return Array.isArray(v?.list) ? v.list : null
+}
+
+export async function setDayOverrides(month, list) {
+  await setKey(`overrides:${month}`, { list })
+}
+
+export async function appendAudit(entries) {
+  if (!entries?.length) return
+  const v = await getKey('audit_log')
+  await setKey('audit_log', { list: [...(Array.isArray(v?.list) ? v.list : []), ...entries].slice(-2000) })
+}
+
+export async function listAudit({ limit = 200 } = {}) {
+  const v = await getKey('audit_log')
+  return [...(Array.isArray(v?.list) ? v.list : [])].reverse().slice(0, limit)
+}
+
 // Xom punchlar oy bo'yicha settings jadvalida (kalit `punches:YYYY-MM`) saqlanadi — sxema o'zgarmaydi
 export async function saveRawPunches(month, punches) {
   const { error } = await supabase.from('settings')
