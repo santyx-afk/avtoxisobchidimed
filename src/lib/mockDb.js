@@ -157,6 +157,22 @@ export async function deleteEmployee(id) {
   save(s)
 }
 
+/**
+ * Nofaol xodimni butunlay o'chiradi: ro'yxatdan chiqadi, tarixdagi hisoblari va avanslari qoladi —
+ * nomi snapshot'ga (employee_snapshot.employee_name, advances.employee_name) yoziladi.
+ */
+export async function purgeEmployee(id) {
+  const s = load()
+  const e = s.employees.find((x) => x.id === id)
+  if (!e) throw new Error('Ishchi topilmadi')
+  if (e.is_active) throw new Error("Avval xodimni nofaol qiling — faqat nofaol xodim butunlay o'chiriladi")
+  s.salary_calculations = s.salary_calculations.map((c) => (c.employee_id === id
+    ? { ...c, employee_snapshot: { ...(c.employee_snapshot || {}), employee_name: e.name } } : c))
+  s.advances = s.advances.map((a) => (a.employee_id === id ? { ...a, employee_name: e.name } : a))
+  s.employees = s.employees.filter((x) => x.id !== id)
+  save(s)
+}
+
 // ---------- Settings ----------
 export async function getSettings() {
   const s = load()

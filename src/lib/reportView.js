@@ -26,7 +26,7 @@ export async function loadMonthView(month) {
   const results = calcs.map((c) => ({
     // hisob paytidagi shartlar (snapshot) — ishchi keyin o'zgargan bo'lsa ham shu oy to'g'ri ko'rinadi
     employee: {
-      ...(empMap.get(c.employee_id) || { id: c.employee_id, name: '?', calc_type: 'fix' }),
+      ...(empMap.get(c.employee_id) || { id: c.employee_id, name: c.employee_snapshot?.employee_name || '?', calc_type: 'fix', deleted: true }),
       ...(c.employee_snapshot || {}),
     },
     summary: c,

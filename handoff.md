@@ -10,8 +10,8 @@ Yangi sessiya shu jadvaldan davom etadi.
 | B1 — hisob xatolari | 2–7, 9, 14, 22 (11) | `claude/b1-hisob-tuzatishlari` | ✅ tayyor |
 | B2 — tuzatishlar saqlanishi, qo'lda tuzatish UI | 1, 10, 18, 21 | `claude/b2-tuzatishlar` | ✅ tayyor |
 | B3 — tarix va snapshot | 8, 34 | `claude/b3-snapshot-tarix` | ✅ tayyor |
-| B4 — xodimlar, reyting, validatsiya | 12, 13, 17 | — | ⏳ keyingi |
-| B5 — logo, bayram, zaxira, oyni yopish | 19, 24, 25, 26 | — | ⏳ |
+| B4 — xodimlar, reyting, validatsiya | 12, 13, 17 | `claude/b4-xodimlar-reyting` | ✅ tayyor |
+| B5 — logo, bayram, zaxira, oyni yopish | 19, 24, 25, 26 | — | ⏳ keyingi |
 | B6 — avtomatik olish va Telegram | 23, 28 | — | ⏳ |
 | B7 — LAN, parollar, xodim sahifasi | 16, 37 (36) | — | ⏳ |
 | B8 — MCP server | 15 | — | ⏳ |
@@ -55,7 +55,15 @@ Yangi sessiya shu jadvaldan davom etadi.
 
 ### B3 — qolgan / keyingi qadam
 - Sentyabr: oyliklar kiritilgan bo'lsa, «Qayta hisoblash» bosilsin (ogohlantirish chiqadi). Tarix yo'q eski o'zgarishlar (masalan Sattorova `two_shifts`) uchun ishchi formasida shartni qayta saqlab, to'g'ri oyni tanlash mumkin.
-- Keyingi: B4 (12, 13, 17).
+
+### B4 — nima qilindi
+- `src/lib/ranking.js`: «Ideal» = davomat ≥ 80% (kelgan/kutilgan), `two_shifts`/`duty_24h` chiqarilgan, eng kam kech; hisoblangan kuni/soati yo'qlar — alohida «Ma'lumot yo'q» kartasi, «eng kam» ro'yxatlariga kirmaydi. Dashboard ham shu qoidada.
+- `src/lib/employeeChecks.js`: forma va ro'yxatda ogohlantirish («Tekshiring» belgisi): oylik < 100 000, `duty_days` > 20, haftada < 6 ish kuni, faol xodimda oylik yo'q. Saqlashni to'xtatmaydi.
+- Ishchilar: standart filtr «Faol», «Nofaol (N)» filtri. Faol xodimni o'chirish — tarixi bo'lsa nofaol qiladi; nofaol xodimni o'chirish — tasdiq bilan butunlay o'chiradi (`purgeEmployee`): hisoblarda `employee_snapshot.employee_name`, avanslarda `employee_name` qoladi; qayta hisobda o'chirilgan xodim hisobi o'zgarmay saqlanadi. Supabase rejimida tarixli xodim faqat nofaol (FK restrict).
+- Snapshot'da endi `employee_name` ham saqlanadi.
+
+### B4 — qolgan / keyingi qadam
+- Keyingi: B5 (19 logo, 24 bayramlar, 25 zaxira, 26 oyni yopish tekshiruvi).
 
 ---
 

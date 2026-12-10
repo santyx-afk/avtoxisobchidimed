@@ -63,8 +63,8 @@ export default function Advances() {
   const columns = [
     {
       key: 'employee', header: 'Ishchi',
-      sortValue: (a) => empMap.get(a.employee_id)?.name || '',
-      render: (a) => <span className="font-medium text-slate-800 dark:text-slate-100">{empMap.get(a.employee_id)?.name || '—'}</span>,
+      sortValue: (a) => empMap.get(a.employee_id)?.name || a.employee_name || '',
+      render: (a) => <span className="font-medium text-slate-800 dark:text-slate-100">{empMap.get(a.employee_id)?.name || a.employee_name || '—'}</span>,
     },
     { key: 'amount', header: 'Summa', align: 'right', sortValue: (a) => a.amount,
       render: (a) => <span className="tabular font-semibold text-red-600 dark:text-red-400">−{formatSom(a.amount)}</span> },
@@ -111,7 +111,7 @@ export default function Advances() {
         columns={columns}
         rows={advances}
         searchPlaceholder="Ishchi, sabab bo'yicha qidirish…"
-        getSearchText={(a) => `${empMap.get(a.employee_id)?.name || ''} ${a.reason || ''}`}
+        getSearchText={(a) => `${empMap.get(a.employee_id)?.name || a.employee_name || ''} ${a.reason || ''}`}
         initialSort={{ key: 'date', dir: 'desc' }}
         emptyTitle="Avanslar yo'q"
         emptyDescription="Bu oyda hali avans kiritilmagan."

@@ -202,6 +202,11 @@ export async function replaceCalculationsForReport(reportId, records, settingsSn
 }
 
 /** Barcha hisobotlar natijalari (tarix grafigi uchun — faqat yig'indiga kerakli ustunlar) */
+// Supabase: tarixi bor xodim FK (on delete restrict) sabab o'chirilmaydi — faqat nofaol qilinadi
+export async function purgeEmployee() {
+  throw new Error("Onlayn (Supabase) rejimda tarixi bor xodimni butunlay o'chirib bo'lmaydi — u nofaol holda qoladi")
+}
+
 // Qo'lda tuzatishlar va audit log ham settings jadvalida (kalitlar `overrides:YYYY-MM`, `audit_log`)
 async function getKey(key) {
   const { data, error } = await supabase.from('settings').select('value').eq('key', key).maybeSingle()
