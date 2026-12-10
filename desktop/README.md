@@ -5,7 +5,7 @@ ma'lumot dastur ichidagi tugma bilan olinadi. Python agent kerak emas.
 
 ## O'rnatish (klinika kompyuteri)
 1. GitHub → Actions → **Windows ilova** → oxirgi muvaffaqiyatli ishga tushirish → **Dimed-Salary-Windows** (artifact) → `.exe` ni yuklab oling
-   (yoki `v*` tegi qo'yilsa — Releases bo'limidan).
+   (yoki GitHub → **Releases** → oxirgi reliz → `Dimed-Salary-Setup-*.exe`).
 2. `Dimed-Salary-Setup-*.exe` ni ishga tushiring → o'rnatish.
 3. Birinchi ochilganda **parol o'rnating** (keyin faqat shu parol bilan kirasiz; tiklab bo'lmaydi).
 4. **Sozlamalar → Turniket**: IP, login, parol → «Ulanishni tekshirish».
@@ -44,8 +44,10 @@ Sozlamalar → «Yangilanish»: dastur GitHub Releases'dan yangi versiyani o'zi 
 sarlavhada «Yangi versiya» belgisi chiqadi. «Yuklab olish» (hajm va sha512 tekshiriladi) → «Yangilash»: avval
 `backups\yangilanish-<versiya>-<vaqt>\` ga baza nusxasi (sozlangan bo'lsa — fleshkaga ham), keyin jim o'rnatish va qayta ochilish.
 
-**Yangi versiya chiqarish (dasturchi):** `package.json` dagi `version` ni oshiring (masalan `1.1.1`), commit qiling va
-`v1.1.1` tegini push qiling — GitHub Actions exe, `latest.yml` va `.blockmap` ni Release'ga qo'yadi.
+**Yangi versiya chiqarish (dasturchi):** `package.json` (va `package-lock.json`) dagi `version` ni oshiring (masalan `1.1.2`)
+va `main` ga merge qiling. GitHub Actions («Windows ilova») `v<versiya>` relizi yo'qligini ko'rib, exe'ni yig'adi va
+Release'ni o'zi yaratadi (exe + `latest.yml` + `.blockmap`). O'rnatilgan dasturlar uni 6 soat ichida (yoki qayta ochilganda) topadi.
+Teg qo'lda push qilinsa ham ishlaydi (`v*`).
 
 ## Terminal
 Xato tugma bosilishini kamaytirish uchun terminal sozlamasi — [docs/terminal.md](../docs/terminal.md).

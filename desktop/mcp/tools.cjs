@@ -79,12 +79,14 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
     async run(src, a) {
       const list = await src.read('listEmployees')
-      return list.filter((e) => a.include_inactive || e.is_active !== false).map((e) => ({
+      // structuredContent obyekt bo'lishi shart (MCP) — ro'yxat { employees: [...] } ichida
+      const employees = list.filter((e) => a.include_inactive || e.is_active !== false).map((e) => ({
         id: e.id, ism: e.name, ivms_id: e.ivms_person_id || null, lavozim: e.position || null, bolim: e.department || null,
         hisob_turi: e.calc_type, oylik: e.monthly_salary ?? null, kunlik: e.daily_rate ?? null,
         smenali: !!(e.two_shifts || e.duty_24h), jadval: e.two_shifts || e.duty_24h ? null : `${String(e.work_start || '').slice(0, 5)}–${String(e.work_end || '').slice(0, 5)}`,
         faol: e.is_active !== false,
       }))
+      return { jami: employees.length, employees }
     },
   },
   {
