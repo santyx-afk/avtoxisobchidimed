@@ -1,6 +1,10 @@
 // Individual oylik varaqasi (payslip) — chop etish uchun toza HTML
 import { formatSom, formatSigned, formatMonth, minutesToHours } from './format'
 import { CALC_TYPE_LABEL } from './constants'
+import logoSvg from '../assets/dimed-logo.svg?raw'
+
+// Chop etish oynasida tashqi fayl yuklanmaydi — logo inline SVG
+const LOGO = logoSvg.replace(/<\?xml[^>]*>/, '').replace('<svg', '<svg class="logo" role="img" aria-label="Dimed"')
 
 /**
  * Chop etish uchun toza HTML string qaytaradi (styllar inline).
@@ -54,6 +58,7 @@ export function payslipHtml({ employee, summary, month, clinicName = 'Dimed' }) 
   .sheet { max-width:720px; margin:0 auto; background:#fff; border-radius:14px; padding:32px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
   .head { display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #1f72eb; padding-bottom:14px; margin-bottom:18px; }
   .brand { font-size:22px; font-weight:800; color:#1f72eb; }
+  .logo { height:34px; width:auto; display:block; margin-bottom:4px; }
   .sub { color:#64748b; font-size:13px; margin-top:2px; }
   .title { text-align:right; }
   .title b { font-size:16px; }
@@ -73,7 +78,7 @@ export function payslipHtml({ employee, summary, month, clinicName = 'Dimed' }) 
   <div class="sheet">
     <div class="head">
       <div>
-        <div class="brand">${escapeHtml(clinicName)}</div>
+        ${clinicName === 'Dimed' ? LOGO : `<div class="brand">${escapeHtml(clinicName)}</div>`}
         <div class="sub">HR oylik hisoblash tizimi</div>
       </div>
       <div class="title">

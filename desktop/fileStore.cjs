@@ -45,7 +45,27 @@ function createFileStore(dir) {
     return dest
   }
 
-  return { read, write, dailyBackup, dir }
+  /**
+   * Qo'shimcha zaxira (ikkinchi disk / fleshka): kuniga bir marta `destDir/DimedSalary-zaxira/YYYY-MM-DD/` ga
+   * baza va oy punch fayllari nusxalanadi, oxirgi BACKUP_KEEP kuni saqlanadi. Papka mavjud bo'lmasa — xato.
+   */
+  function backupTo(destDir, now = new Date(), { force = false } = {}) {
+    if (!destDir || !fs.existsSync(destDir)) throw new Error('Zaxira papkasi topilmadi (disk yoki fleshka ulanmagan)')
+    const root = path.join(destDir, 'DimedSalary-zaxira')
+    const day = now.toISOString().slice(0, 10)
+    const target = path.join(root, day)
+    if (fs.existsSync(target) && !force) return { path: target, skipped: true }
+    fs.mkdirSync(target, { recursive: true })
+    const files = fs.readdirSync(dir).filter((f) => /^(db|punches-\d{4}-\d{2})\.json$/.test(f))
+    for (const f of files) fs.copyFileSync(path.join(dir, f), path.join(target, f))
+    const days = fs.readdirSync(root).filter((f) => /^\d{4}-\d{2}-\d{2}$/.test(f)).sort()
+    for (const old of days.slice(0, Math.max(0, days.length - BACKUP_KEEP))) {
+      fs.rmSync(path.join(root, old), { recursive: true, force: true })
+    }
+    return { path: target, files: files.length }
+  }
+
+  return { read, write, dailyBackup, backupTo, dir }
 }
 
 module.exports = { createFileStore, BACKUP_KEEP }

@@ -11,8 +11,8 @@ Yangi sessiya shu jadvaldan davom etadi.
 | B2 — tuzatishlar saqlanishi, qo'lda tuzatish UI | 1, 10, 18, 21 | `claude/b2-tuzatishlar` | ✅ tayyor |
 | B3 — tarix va snapshot | 8, 34 | `claude/b3-snapshot-tarix` | ✅ tayyor |
 | B4 — xodimlar, reyting, validatsiya | 12, 13, 17 | `claude/b4-xodimlar-reyting` | ✅ tayyor |
-| B5 — logo, bayram, zaxira, oyni yopish | 19, 24, 25, 26 | — | ⏳ keyingi |
-| B6 — avtomatik olish va Telegram | 23, 28 | — | ⏳ |
+| B5 — logo, bayram, zaxira, oyni yopish | 19, 24, 25, 26 | `claude/b5-logo-bayram-zaxira` | ✅ tayyor |
+| B6 — avtomatik olish va Telegram | 23, 28 | — | ⏳ keyingi |
 | B7 — LAN, parollar, xodim sahifasi | 16, 37 (36) | — | ⏳ |
 | B8 — MCP server | 15 | — | ⏳ |
 | B9 — 1C avans va eksport | 20, 29, `1C-TODO.md` | — | ⏳ |
@@ -64,6 +64,16 @@ Yangi sessiya shu jadvaldan davom etadi.
 
 ### B4 — qolgan / keyingi qadam
 - Keyingi: B5 (19 logo, 24 bayramlar, 25 zaxira, 26 oyni yopish tekshiruvi).
+
+### B5 — nima qilindi
+- **Logo (19):** `Dimedklinika/dimed.uz` dagi logo → `src/assets/dimed-logo.svg` (login, payslip — inline SVG), `src/assets/dimed-icon.svg` (sidebar, `public/favicon.svg`), `desktop/assets/icon.png` 512×512 (exe ikonkasi `build.win.icon`, oyna ikonkasi).
+- **Bayramlar (24):** `src/lib/holidays.js` — doimiy sanalar (1.01, 8.03, 21.03, 9.05, 1.09, 1.10, 8.12) + e'lon qilingan hayitlar (2025, 2026). Sozlamalar → «O'zbekiston bayramlarini qo'shish» (yil tanlanadi, takrorsiz). Hayit sanasi noma'lum yil uchun ogohlantirish. **Saqlash tugmasini bosish kerak.**
+- **Qo'shimcha zaxira (25):** Sozlamalar → Zaxira → «Papkani tanlash» (ikkinchi disk/fleshka). Dastur ochilganda va har soatda tekshirib, kuniga bir marta `<papka>/DimedSalary-zaxira/YYYY-MM-DD/` ga `db.json` + `punches-*.json` nusxalanadi, oxirgi 14 kun saqlanadi; holat (oxirgi vaqt/xato) ko'rinadi. Kod: `fileStore.backupTo`, `main.cjs` `runExtraBackup`, IPC `backup:*Extra`.
+- **Oyni yopish (26):** «Oyni yopish» (Oylik hisoblash va Oylik tarixi) avval tekshiruv oynasini ochadi: tuzatilmagan muammoli kunlar (xodim bo'yicha), oyligi kiritilmaganlar, 0 kunlilar → «Baribir yopish» / «Bekor qilish» (`src/lib/monthClose.js`, `MonthCloseDialog.jsx`).
+
+### B5 — qolgan / keyingi qadam
+- 2027 hayit sanalari e'lon qilingach `UZ_EID`ga qo'shing (yoki qo'lda Sozlamalarda).
+- Keyingi: B6 (23 — har kuni 23:00 terminaldan avtomatik olish + Dashboard «bugun Уход bosmaganlar», 28 — Telegram).
 
 ---
 

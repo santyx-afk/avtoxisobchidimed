@@ -8,6 +8,7 @@ import DataTable from '../components/DataTable'
 import SalaryDetail from '../components/SalaryDetail'
 import IssueList from '../components/IssueList'
 import DeviceFetch from '../components/DeviceFetch'
+import MonthCloseDialog from '../components/MonthCloseDialog'
 import { IS_DESKTOP } from '../lib/config'
 import { dayIssueSummary } from '../lib/salaryCalc'
 import { formatSom, formatSigned, formatMonth, formatDateTime, formatDate } from '../lib/format'
@@ -46,6 +47,7 @@ export default function Calculate() {
   const [addedMsg, setAddedMsg] = useState('')
   const [recalcing, setRecalcing] = useState(false)
   const [locked, setLocked] = useState(false)
+  const [closeAsk, setCloseAsk] = useState(false)
   const [issueType, setIssueType] = useState(null) // ochilgan muammolar ro'yxati turi
   const fileRef = useRef(null)
 
@@ -56,6 +58,7 @@ export default function Calculate() {
 
   async function toggleLock() {
     if (!view?.month) return
+    setCloseAsk(false)
     await setMonthLocked(view.month, !locked)
     setLocked(!locked)
     setAddedMsg(!locked ? `${view.month} oyi qulflandi.` : `${view.month} oyi ochildi.`)
@@ -364,7 +367,7 @@ export default function Calculate() {
             )}
             {locked && <span className="badge-amber"><Lock className="h-3 w-3" /> Qulflangan</span>}
             <div className="ml-auto flex items-center gap-2">
-              <button onClick={toggleLock} className="btn-secondary btn-sm" title={locked ? 'Oyni ochish' : 'Oyni yopish (o\'zgarishlardan himoya)'}>
+              <button onClick={locked ? toggleLock : () => setCloseAsk(true)} className="btn-secondary btn-sm" title={locked ? 'Oyni ochish' : 'Oyni yopish (o\'zgarishlardan himoya)'}>
                 {locked ? <LockOpen className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
                 {locked ? 'Ochish' : 'Oyni yopish'}
               </button>
@@ -463,6 +466,13 @@ export default function Calculate() {
         canFix={!locked}
       />
 
+      <MonthCloseDialog
+        open={closeAsk}
+        month={view?.month}
+        view={view}
+        onClose={() => setCloseAsk(false)}
+        onConfirm={toggleLock}
+      />
       <SalaryDetail
         startEditDate={detail?.startEditDate}
         open={!!detail}

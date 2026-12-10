@@ -30,6 +30,12 @@ describe('payslipHtml', () => {
     expect(html).toContain('Avans olgan')
   })
 
+  it('Dimed logosi (19) payslipda inline SVG sifatida bor, boshqa klinikada — nom', () => {
+    expect(html).toContain('class="logo"')
+    const other = payslipHtml({ employee, summary, month: '2026-08', clinicName: 'Boshqa' })
+    expect(other).not.toContain('class="logo"')
+    expect(other).toContain('Boshqa')
+  })
   it('imzo joylari bor', () => {
     expect(html).toContain('Ishchi imzosi')
     expect(html).toContain('Buxgalter imzosi')

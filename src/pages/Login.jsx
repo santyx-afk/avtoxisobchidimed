@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useNavigate, useLocation, Navigate } from 'react-router-dom'
-import { Stethoscope, Eye, EyeOff, Sun, Moon, LogIn } from 'lucide-react'
+import { Eye, EyeOff, Sun, Moon, LogIn } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
 import { APP_NAME, APP_SUBTITLE, SUPABASE_AUTH, IS_DESKTOP } from '../lib/config'
 import { IS_DEMO } from '../lib/db'
 import { Spinner } from '../components/ui'
+import logo from '../assets/dimed-logo.svg'
 
 export const MIN_DESKTOP_PASSWORD = 4
 
@@ -55,8 +56,8 @@ export default function Login() {
 
       <div className="card relative w-full max-w-md p-8 shadow-lg animate-fade-in">
         <div className="mb-8 flex flex-col items-center text-center">
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-md">
-            <Stethoscope className="h-7 w-7" />
+          <div className="mb-5 rounded-2xl bg-white px-5 py-3 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">
+            <img src={logo} alt="Dimed" className="h-10 w-auto" />
           </div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">{APP_NAME}</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{APP_SUBTITLE}</p>

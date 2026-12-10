@@ -76,6 +76,26 @@ function describeError(e) {
 // Renderer o'qiy/yoza oladigan fayllar: asosiy baza va oy xom punchlari
 const STORE_NAME_RE = /^(db|punches-\d{4}-\d{2})$/
 
+// ---------- Qo'shimcha zaxira (ikkinchi disk / fleshka) ----------
+function loadBackupConfig() {
+  return { extraDir: '', last: null, ...(readJson('backup') || {}) }
+}
+/** Kuniga bir marta (force — darrov) qo'shimcha papkaga zaxira; natija holatga yoziladi */
+function runExtraBackup(force = false) {
+  const cfg = loadBackupConfig()
+  if (!cfg.extraDir) return { ok: false, error: 'Qo\'shimcha zaxira papkasi tanlanmagan' }
+  let last
+  try {
+    const r = store.backupTo(cfg.extraDir, new Date(), { force })
+    last = { at: new Date().toISOString(), ok: true, path: r.path }
+    if (r.skipped && cfg.last?.ok) return { ok: true, ...cfg.last } // bugun allaqachon olingan
+  } catch (e) {
+    last = { at: new Date().toISOString(), ok: false, error: e.message }
+  }
+  writeJson('backup', { ...cfg, last })
+  return last
+}
+
 function registerIpc() {
   ipcMain.on('store:read', (e, name) => {
     e.returnValue = STORE_NAME_RE.test(String(name)) ? store.read(name) : null
@@ -121,6 +141,18 @@ function registerIpc() {
     }
   })
 
+  ipcMain.handle('backup:getExtra', () => loadBackupConfig())
+  ipcMain.handle('backup:chooseExtra', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: 'Qo\'shimcha zaxira papkasi (ikkinchi disk yoki fleshka)', properties: ['openDirectory', 'createDirectory'],
+    })
+    if (canceled || !filePaths[0]) return { ok: false, canceled: true }
+    writeJson('backup', { ...loadBackupConfig(), extraDir: filePaths[0], last: null })
+    return runExtraBackup(true)
+  })
+  ipcMain.handle('backup:clearExtra', () => { writeJson('backup', { extraDir: '', last: null }); return { ok: true } })
+  ipcMain.handle('backup:runExtra', () => runExtraBackup(true))
+
   ipcMain.handle('backup:save', async () => {
     const stamp = new Date().toISOString().slice(0, 10)
     const { canceled, filePath } = await dialog.showSaveDialog(win, {
@@ -155,6 +187,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 1000, minHeight: 640,
     title: 'Dimed Salary',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
     backgroundColor: '#f8fafc',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -178,6 +211,10 @@ app.whenReady().then(() => {
     write: (rec) => writeJson('auth', rec),
   })
   try { store.dailyBackup('db') } catch (e) { /* zaxira muhim, lekin ilovani to'xtatmasin */ }
+  // qo'shimcha zaxira: ishga tushganda va ilova ochiq qolsa har soatda (kuniga bir marta nusxa)
+  const extraTick = () => { try { if (loadBackupConfig().extraDir) runExtraBackup(false) } catch (e) { /* e'tiborsiz */ } }
+  extraTick()
+  setInterval(extraTick, 3600e3)
   registerIpc()
   Menu.setApplicationMenu(null)
   createWindow()

@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Users, Calculator, HandCoins, History, Trophy, Settings,
-  Menu, X, Sun, Moon, LogOut, Stethoscope, FlaskConical,
+  Menu, X, Sun, Moon, LogOut, FlaskConical,
 } from 'lucide-react'
 import clsx from 'clsx'
 import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
 import { APP_NAME, APP_SUBTITLE } from '../lib/config'
 import { IS_DEMO } from '../lib/db'
+import logoIcon from '../assets/dimed-icon.svg'
 
 const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -24,8 +25,8 @@ function SidebarContent({ onNavigate }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 px-5 py-5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
-          <Stethoscope className="h-5 w-5" />
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">
+          <img src={logoIcon} alt="Dimed" className="h-full w-full" />
         </div>
         <div className="min-w-0">
           <p className="truncate font-bold leading-tight text-slate-900 dark:text-white">{APP_NAME}</p>

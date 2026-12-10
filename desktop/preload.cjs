@@ -31,5 +31,9 @@ contextBridge.exposeInMainWorld('dimed', {
   backup: {
     save: () => ipcRenderer.invoke('backup:save'),
     restore: () => ipcRenderer.invoke('backup:restore'),
+    getExtra: () => ipcRenderer.invoke('backup:getExtra'),
+    chooseExtra: () => ipcRenderer.invoke('backup:chooseExtra'),
+    clearExtra: () => ipcRenderer.invoke('backup:clearExtra'),
+    runExtra: () => ipcRenderer.invoke('backup:runExtra'),
   },
 })
