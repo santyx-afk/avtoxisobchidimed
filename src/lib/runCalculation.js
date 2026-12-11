@@ -4,7 +4,7 @@ import { calcEmployeeSalary } from './salaryCalc'
 import { getShiftSchedule, listAdjustments, groupByEmployee } from './monthData'
 import { dayText, sessionsText } from './dayEdit'
 import { TERM_KEYS, SNAPSHOT_DEFAULTS, termsForMonth, hasPay } from './termsHistory'
-import { IVMS_FORMAT, DAY_ISSUE, EXCUSE_LABEL } from './constants'
+import { IVMS_FORMAT, DAY_ISSUE, EXCUSE_LABEL, PUNCH_STATE } from './constants'
 import { isMonthLocked, assertMonthUnlocked } from './monthLock'
 import * as db from './db'
 
@@ -34,11 +34,13 @@ export async function loadAdvancesByEmployee(month) {
 /** Xom punch yozuvining saqlanadigan qismi (qayta juftlash va audit uchun) */
 export const slimPunch = (r) => ({ personId: r.personId || '', name: r.name || '', date: r.date, time: r.time, state: r.state })
 
-/** Faqat xom (Приход/Уход) yozuvlar saqlanadi; Punch Report formatida — hech narsa */
+/** Xom (Приход/Уход) yozuvlar saqlanadi; Punch Report formatida — bo'sh ro'yxat (eski punchlar o'chadi) */
 export async function storeRawPunches(month, records) {
-  if (!records?.some((r) => r?.state)) return
+  if (!records) return
+  // Punch Report formatida eski xom punchlar tozalanadi — aks holda keyingi qayta hisob oyni eski punchlardan quradi
+  const raw = records.some((r) => r?.state)
   try {
-    await db.saveRawPunches(month, records.map(slimPunch))
+    await db.saveRawPunches(month, raw ? records.map(slimPunch) : [])
   } catch (e) {
     console.warn('Xom punchlar saqlanmadi:', e?.message) // hisobot saqlangan, faqat qayta juftlash imkoni yo'q
   }
@@ -292,12 +294,14 @@ export function matchRecords(records, employees) {
  * @param {{records: Array, month: string, employees: Array, settings: object, advancesByEmployee: Map}}
  */
 export function computeReport({ records, month, employees, settings, advancesByEmployee = new Map(), dayOverrides = [], adjustments = [], schedule = {} }) {
-  // Moslash barcha ishchilar bo'yicha (nofaol ishchi "tizimda yo'q" bo'lib chiqmasin),
-  // hisoblash — faqat faollar uchun
+  // Moslash barcha ishchilar bo'yicha (nofaol ishchi "tizimda yo'q" bo'lib chiqmasin).
+  // Hisoblash — faollar va shu oyda ma'lumoti bor nofaollar (oy o'rtasida ketgan xodim haqi yo'qolmasin;
+  // «Qayta hisoblash» bilan bir xil qoida: ishlagan kuni bo'lmasa chiqariladi)
   const { byEmployee, unmatched, ambiguousNames, learnedPersonIds } = matchRecords(records, employees)
-  const activeEmployees = employees.filter((e) => e.is_active)
   const overridesByEmp = groupOverrides(dayOverrides)
   const adjByEmp = groupByEmployee(adjustments)
+  const activeEmployees = employees.filter((e) => e.is_active
+    || byEmployee.has(e.id) || overridesByEmp.has(e.id) || adjByEmp.has(e.id))
 
   const results = []
   const allDays = []
@@ -310,6 +314,7 @@ export function computeReport({ records, month, employees, settings, advancesByE
       employee, records: empRecords, settings, advances, month, dayOverrides: overridesByEmp.get(employee.id) || null,
       adjustments: adjByEmp.get(employee.id) || [], schedule: schedule[employee.id] || null,
     })
+    if (!card.is_active && !(summary.work_days > 0)) continue
     results.push({ employee, summary, hasData: empRecords.length > 0 })
     allDays.push(...days)
     allSummaries.push({ ...summary, employee_snapshot: employeeTerms(employee) })
@@ -392,6 +397,17 @@ export async function processIvmsFile({ html, fileName, source = 'manual', expec
     throw new Error(`Fayl ${expectedMonth} papkasida, lekin ichidagi ma'lumot ${parsed.month} oyiga tegishli — o'tkazib yuborildi.`)
   }
   await assertMonthUnlocked(parsed.month)
+  // Avtomatik olish (terminal/agent): avval saqlangan Приход/Уход kunlari yangi ma'lumotda yo'qolgan bo'lsa
+  // (terminal xotirasi tozalangan, hodisalar to'liq kelmagan) — to'g'ri oy ustidan yozilmaydi
+  if ((source === 'agent' || source === 'isapi') && parsed.format === IVMS_FORMAT.RAW_RECORDS && db.getRawPunches) {
+    const stored = await db.getRawPunches(parsed.month).catch(() => null)
+    const fresh = new Set(parsed.meta.statefulDates || [])
+    const lost = [...new Set((stored || []).filter((r) => r?.state && r.state !== PUNCH_STATE.NONE).map((r) => r.date))]
+      .filter((d) => d?.startsWith(`${parsed.month}-`) && !fresh.has(d)).sort()
+    if (lost.length) {
+      throw new Error(`${parsed.month}: avval saqlangan ${lost.length} kunning Приход/Уход yozuvlari yangi ma'lumotda yo'q (${lost.slice(0, 5).join(', ')}${lost.length > 5 ? '…' : ''}) — oy ustidan yozilmadi. Terminalni tekshiring yoki faylni qo'lda yuklang.`)
+    }
+  }
 
   const [employees, settings, advancesByEmployee, dayOverrides, adjustments, schedule] = await Promise.all([
     db.listEmployees(),

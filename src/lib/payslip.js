@@ -35,9 +35,14 @@ export function payslipHtml({ employee, summary, month, clinicName = 'Dimed' }) 
   const moneyLines = [
     line('Belgilangan (asos)', money(s.base_salary)),
     line('Kelgan kunlar uchun', money(s.calculated_salary)),
+    s.extra_shift_pay > 0 ? line(`shundan ortiqcha smena (${s.extra_shifts ?? 0})`, money(s.extra_shift_pay)) : '',
     s.overtime_pay > 0 ? line('Overtime', '+' + money(s.overtime_pay), { color: '#059669' }) : '',
     s.weekend_pay > 0 ? line('Dam olish / bayram', '+' + money(s.weekend_pay), { color: '#059669' }) : '',
-    s.penalties > 0 ? line('Kech qolish jarimasi', '−' + money(s.penalties), { color: '#dc2626' }) : '',
+    s.bonus_total > 0 ? line('Bonus', '+' + money(s.bonus_total), { color: '#059669' }) : '',
+    s.penalties > 0
+      ? line(s.early_leave_minutes > 0 ? 'Jarima (kech qolish va erta ketish)' : 'Kech qolish jarimasi', '−' + money(s.penalties), { color: '#dc2626' })
+      : '',
+    s.deduction_total > 0 ? line('Ushlanma', '−' + money(s.deduction_total), { color: '#dc2626' }) : '',
     s.advance_deduction > 0 ? line('Avans (ushlab qolindi)', '−' + money(s.advance_deduction), { color: '#dc2626' }) : '',
   ].join('')
 

@@ -18,6 +18,7 @@ import {
   saveDayFixes, loadDayOverrides,
 } from '../lib/runCalculation'
 import { countProblemDays } from '../lib/dayEdit'
+import { listAdjustments, getShiftSchedule } from '../lib/monthData'
 import { useAuth } from '../lib/auth'
 import { loadMonthView } from '../lib/reportView'
 import { readReportFile } from '../lib/readReportFile'
@@ -197,11 +198,14 @@ export default function Calculate() {
       await db.createEmployeesBulk(payloads)
 
       // Endi ismlar mos keladi — qayta hisoblaymiz
-      const [employees, st, advancesByEmployee, dayOverrides] = await Promise.all([
+      const [employees, st, advancesByEmployee, dayOverrides, adjustments, schedule] = await Promise.all([
         db.listEmployees(), db.getSettings(), loadAdvancesByEmployee(view.month), loadDayOverrides(view.month),
+        listAdjustments(view.month), getShiftSchedule(view.month),
       ])
+      // bonus/ushlanma va smena grafigi ham — aks holda qayta saqlashda yo'qoladi
       const computed = computeReport({
         records: view.parsedRecords, month: view.month, employees, settings: st, advancesByEmployee, dayOverrides,
+        adjustments, schedule,
       })
       const report = await saveReport({
         month: view.month,

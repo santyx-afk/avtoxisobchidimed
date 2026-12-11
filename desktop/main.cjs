@@ -239,7 +239,11 @@ function mcpStatus() {
 
 function registerIpc() {
   ipcMain.on('store:read', (e, name) => {
-    e.returnValue = STORE_NAME_RE.test(String(name)) ? store.read(name) : null
+    try {
+      e.returnValue = STORE_NAME_RE.test(String(name)) ? store.read(name) : null
+    } catch (err) {
+      e.returnValue = { ok: false, error: err.message } // fayl band yoki o'qilmadi — bo'sh baza deb olinmasin
+    }
   })
   ipcMain.on('store:write', (e, name, text) => {
     try {
