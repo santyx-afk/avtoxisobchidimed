@@ -12,6 +12,7 @@ const updater = require('./updater.cjs')
 const { createLanServer, localAddresses } = require('./lanServer.cjs')
 const { createLanUsers } = require('./lanUsers.cjs')
 const { createMcpEndpoint, newToken } = require('./mcpEndpoint.cjs')
+const { createOnecPushServer } = require('./onecPush.cjs')
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -118,12 +119,12 @@ let lanState = { running: false, error: null }
 let lanSeq = 0
 const lanPending = new Map()
 
-/** LAN so'rovini ilova oynasidagi ma'lumot qatlamiga yuboradi (bitta yozuvchi) */
+/** LAN so'rovini ilova oynasidagi ma'lumot qatlamiga yuboradi (bitta yozuvchi). Oyna yo'q/javob yo'q — 503 */
 function bridgeToRenderer(kind, payload, user) {
   return new Promise((resolve, reject) => {
-    if (!win || win.isDestroyed()) return reject(new Error('Dastur oynasi yopiq'))
+    if (!win || win.isDestroyed()) return reject(Object.assign(new Error('Dastur oynasi yopiq'), { status: 503 }))
     const id = ++lanSeq
-    const timer = setTimeout(() => { lanPending.delete(id); reject(new Error('Dastur javob bermadi')) }, 60e3)
+    const timer = setTimeout(() => { lanPending.delete(id); reject(Object.assign(new Error('Dastur javob bermadi'), { status: 503 })) }, 60e3)
     lanPending.set(id, { resolve, reject, timer })
     win.webContents.send('lan:request', { id, kind, payload, user: { id: user.id, role: user.role, name: user.name, employee_id: user.employee_id } })
   })
@@ -172,6 +173,60 @@ async function startMcp() {
     mcpState = { running: false, error: e.code === 'EADDRINUSE' ? `Port ${cfg.port} band — boshqa port tanlang` : e.message }
   }
 }
+// ---------- 1C → ilova (push, 20): 1C o'zi yuboradi; token `onec.json` da shifrlangan, kutish ro'yxati `onec-inbox.json` ----------
+const ONEC_USER = { id: 'onec', role: 'onec', name: '1C' }
+let onecPush = null
+let onecPushState = { running: false, error: null }
+const onecCfg = () => ({ ...onec.ONEC_DEFAULTS, ...loadOnec() })
+const loadInbox = () => readJson('onec-inbox') || []
+
+/** 1C dan kelgan hujjat: ilova oynasida yoziladi; qo'lda tanlash kerak bo'lsa — kutish ro'yxatiga */
+async function handleOnecPush(item) {
+  const cfg = onecCfg()
+  const result = await bridgeToRenderer('onec.push', { item, cfg: { matchBy: cfg.matchBy, mapping: cfg.mapping } }, ONEC_USER)
+  const at = new Date().toISOString()
+  writeJson('onec-inbox', onec.inboxApply(loadInbox(), item, result, at))
+  writeJson('onec', {
+    ...loadOnec(),
+    pushLast: { at, action: item.action, doc_id: item.doc_id, doc_number: item.doc_number || '', status: result?.status || '', message: result?.message || '' },
+  })
+  return result
+}
+
+async function stopOnecPush() {
+  if (onecPush) { const s = onecPush; onecPush = null; await s.close().catch(() => {}) }
+  onecPushState = { running: false, error: null }
+}
+async function startOnecPush() {
+  await stopOnecPush()
+  const cfg = onecCfg()
+  if (cfg.mode !== 'push') return
+  let token = decryptSecret(cfg.pushSecret)
+  if (!token) {
+    token = newToken()
+    writeJson('onec', { ...loadOnec(), pushSecret: encryptSecret(token) })
+  }
+  const srv = createOnecPushServer({ token, handle: handleOnecPush, info: { version: app.getVersion() } })
+  try {
+    await srv.listen(cfg.pushPort)
+    onecPush = srv
+    onecPushState = { running: true, error: null }
+  } catch (e) {
+    onecPushState = { running: false, error: e.code === 'EADDRINUSE' ? `Port ${cfg.pushPort} band — boshqa port tanlang` : e.message }
+  }
+}
+/** Sozlamalar uchun: holat, 1C ga kiritiladigan manzil va token */
+function onecPushStatus() {
+  const cfg = onecCfg()
+  return {
+    mode: cfg.mode, port: cfg.pushPort, ...onecPushState,
+    token: cfg.mode === 'push' ? decryptSecret(cfg.pushSecret) : '',
+    addresses: localAddresses(),
+    inboxCount: loadInbox().length,
+    last: cfg.pushLast || null,
+  }
+}
+
 /** Claude Desktop uchun config (haqiqiy yo'llar bilan): exe Node rejimida MCP serverni ishga tushiradi */
 function mcpStatus() {
   const { token, ...cfg } = loadMcp()
@@ -249,15 +304,31 @@ function registerIpc() {
   })
   ipcMain.handle('onec:getConfig', () => {
     const saved = loadOnec()
-    return { ...onec.publicOnecConfig(saved, !!decryptSecret(saved.secret)), last: saved.last || null, lastAutoDate: saved.lastAutoDate || null }
+    return { ...onec.publicOnecConfig(saved, !!decryptSecret(saved.secret)), last: saved.last || null, lastAutoDate: saved.lastAutoDate || null, inboxCount: loadInbox().length }
   })
-  ipcMain.handle('onec:setConfig', (_e, input) => {
+  ipcMain.handle('onec:setConfig', async (_e, input) => {
     try {
+      const before = onecCfg()
       writeJson('onec', onec.mergeOnecConfig(loadOnec(), input, encryptSecret))
-      return { ok: true }
+      const after = onecCfg()
+      // push serveri faqat usul yoki port o'zgarganda qayta ishga tushadi (moslash saqlanganda — yo'q)
+      if (before.mode !== after.mode || before.pushPort !== after.pushPort || (after.mode === 'push' && !onecPush)) await startOnecPush()
+      return after.mode === 'push' && onecPushState.error ? { ok: false, error: onecPushState.error } : { ok: true }
     } catch (err) {
       return { ok: false, error: err.message }
     }
+  })
+  ipcMain.handle('onec:pushStatus', () => onecPushStatus())
+  ipcMain.handle('onec:newPushToken', async () => {
+    writeJson('onec', { ...loadOnec(), pushSecret: encryptSecret(newToken()) })
+    await startOnecPush()
+    return onecPushStatus()
+  })
+  ipcMain.handle('onec:inboxRemove', (_e, docIds) => {
+    const drop = new Set((Array.isArray(docIds) ? docIds : []).map(String))
+    const next = loadInbox().filter((x) => !drop.has(String(x.doc_id)))
+    writeJson('onec-inbox', next)
+    return { ok: true, inboxCount: next.length }
   })
   ipcMain.handle('onec:setLast', (_e, patch) => {
     const next = { ...loadOnec() }
@@ -270,6 +341,11 @@ function registerIpc() {
   ipcMain.handle('onec:fetch', async (_e, month, input) => {
     try {
       const saved = loadOnec()
+      // push: 1C o'zi yuboradi — «1C dan olish» oynasida faqat qo'lda tanlash kutayotganlar
+      if ((input?.mode || saved.mode) === 'push') {
+        onec.monthRange(String(month))
+        return { ok: true, items: onec.inboxForMonth(loadInbox(), String(month)), errors: [] }
+      }
       const cfg = input ? onec.mergeOnecConfig(saved, { ...input, password: undefined }, encryptSecret) : { ...onec.ONEC_DEFAULTS, ...saved }
       const password = input?.password || decryptSecret(saved.secret)
       return { ok: true, ...(await onec.fetchOnecAdvances(cfg, password, String(month))) }
@@ -473,13 +549,14 @@ app.whenReady().then(() => {
   createWindow()
   startLan().catch(() => {}) // yoqilgan bo'lsa — lokal tarmoq serveri
   startMcp().catch(() => {}) // yoqilgan bo'lsa — AI (MCP) ulanishi
+  startOnecPush().catch(() => {}) // 1C usuli «push» bo'lsa — 1C dan avans qabul qilish
   // yangi versiyani tekshirish: ishga tushgandan 20 soniya keyin va har 6 soatda
   if (app.isPackaged) {
     setTimeout(() => { checkUpdate().catch(() => {}) }, 20e3)
     setInterval(() => { checkUpdate().catch(() => {}) }, 6 * 3600e3)
   }
 })
-app.on('before-quit', () => { stopLan(); stopMcp() })
+app.on('before-quit', () => { stopLan(); stopMcp(); stopOnecPush() })
 
 app.on('second-instance', () => {
   if (win) { if (win.isMinimized()) win.restore(); win.focus() }

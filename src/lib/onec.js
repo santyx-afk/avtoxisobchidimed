@@ -183,6 +183,6 @@ function prevMonth(month) {
 
 /** Jadval tekshiruvi (AutoFetchRunner har daqiqada chaqiradi) */
 export function shouldRunOnecAuto(now, cfg) {
-  if (!cfg?.url) return false
+  if (!cfg?.url || cfg.mode === 'push') return false // push: 1C o'zi yuboradi, olish kerak emas
   return shouldRunAutoFetch(now, { fetchEnabled: cfg.autoEnabled, fetchTime: cfg.autoTime }, cfg.lastAutoDate)
 }

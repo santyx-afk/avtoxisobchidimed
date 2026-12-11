@@ -5,10 +5,10 @@ import { getLockedMonths } from './monthLock'
 import { applyOnecImport, planOnecImport, runOnecAuto, shouldRunOnecAuto } from './onec'
 import { DATA_UPDATED_EVENT } from './autoFetchDesktop'
 
-/** «1C dan olish» oynasi uchun: 1C qatorlari + import rejasi */
+/** «1C dan olish» oynasi uchun: 1C qatorlari + import rejasi (push usulida — qo'lda tanlash kutayotganlar) */
 export async function loadOnecPlan(month) {
   const cfg = await desktopOnec.getConfig()
-  if (!cfg?.url) throw new Error('1C ulanishi sozlanmagan: Sozlamalar → «1C (MedHisob)»')
+  if (cfg?.mode !== 'push' && !cfg?.url) throw new Error('1C ulanishi sozlanmagan: Sozlamalar → «1C (MedHisob)»')
   const res = await desktopOnec.fetch(month)
   if (!res?.ok) throw new Error(res?.error || '1C dan olib bo\'lmadi')
   const [employees, advances, lockedMonths] = await Promise.all([db.listEmployees(), db.listAdvances(), getLockedMonths()])
@@ -26,6 +26,8 @@ export async function rememberOnecMapping(cfg, rows) {
 export async function importOnecRows(cfg, rows, actor) {
   const res = await applyOnecImport(rows, { actor: actor ? `${actor} (1C)` : '1C' })
   await rememberOnecMapping(cfg, res.created)
+  // push: qo'shilganlari kutish ro'yxatidan olinadi
+  if (cfg?.mode === 'push' && res.created.length) await desktopOnec.inboxRemove(res.created.map((r) => r.doc_id))
   window.dispatchEvent(new CustomEvent(DATA_UPDATED_EVENT, { detail: res }))
   return res
 }

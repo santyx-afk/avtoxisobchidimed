@@ -414,16 +414,82 @@ function AutoFetchCard() {
   )
 }
 
-/** 1C (MedHisob) avanslari (20): ulanish, xodimni moslash, avtomatik olish */
+const PUSH_STATUS_LABEL = {
+  created: "qo'shildi", updated: 'yangilandi', unchanged: "o'zgarmadi", deleted: "o'chirildi", not_found: "avans yo'q edi",
+  pending: 'qo\'lda tanlash kerak', locked: 'oy yopilgan',
+}
+
+/** 1C o'zi yuboradi (push): server holati, 1C konstantalariga kiritiladigan manzil va token */
+function OnecPushPanel({ saved }) {
+  const [st, setSt] = useState(null)
+  const [msg, setMsg] = useState(null)
+  const reload = () => desktopOnec.pushStatus().then(setSt).catch(() => {})
+  useEffect(() => {
+    reload()
+    const t = setInterval(reload, 10e3) // oxirgi qabul va kutayotganlar soni yangilanib tursin
+    return () => clearInterval(t)
+  }, [saved])
+  const copy = (text) => navigator.clipboard?.writeText(text).then(() => setMsg({ ok: true, text: 'Nusxa olindi' })).catch(() => setMsg({ ok: false, text: 'Nusxa olib bo\'lmadi' }))
+  const regen = async () => {
+    if (!window.confirm('Yangi token yaratilsinmi? Eskisi ishlamay qoladi — 1C dagi DimedAppToken konstantasini ham almashtirish kerak.')) return
+    setSt(await desktopOnec.newPushToken())
+    setMsg({ ok: true, text: 'Yangi token yaratildi — 1C ga kiriting' })
+  }
+
+  if (!st) return null
+  if (st.mode !== 'push') return <p className="mt-4 text-sm text-amber-600 dark:text-amber-400">«Saqlash» ni bosing — qabul qilish ishga tushadi.</p>
+  const urls = st.addresses.length ? st.addresses.map((a) => `http://${a}:${st.port}`) : [`http://<shu kompyuter IP>:${st.port}`]
+  const last = st.last
+  return (
+    <div className="mt-4 space-y-3 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-800/50">
+      <p className={st.running ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}>
+        {st.running ? `● Qabul qilmoqda — port ${st.port}` : `● Ishlamayapti${st.error ? `: ${st.error}` : ''}`}
+      </p>
+      <div>
+        <div className="mb-1 text-xs text-slate-500">1C: konstanta <code>DimedAppURL</code> (1C serveri shu manzilni ko'rishi kerak)</div>
+        {urls.map((u) => (
+          <div key={u} className="flex items-center gap-2">
+            <code className="tabular rounded bg-white px-2 py-1 dark:bg-slate-900">{u}</code>
+            <button className="btn-ghost btn-sm" onClick={() => copy(u)}><Copy className="h-3.5 w-3.5" /></button>
+          </div>
+        ))}
+      </div>
+      <div>
+        <div className="mb-1 text-xs text-slate-500">1C: konstanta <code>DimedAppToken</code></div>
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="tabular break-all rounded bg-white px-2 py-1 dark:bg-slate-900">{st.token || '—'}</code>
+          <button className="btn-ghost btn-sm" onClick={() => copy(st.token)} disabled={!st.token}><Copy className="h-3.5 w-3.5" /></button>
+          <button className="btn-ghost btn-sm" onClick={regen}><RefreshCw className="h-3.5 w-3.5" /> Yangi token</button>
+        </div>
+      </div>
+      <p className="text-xs text-slate-500">
+        Windows xavfsizlik devori (firewall) {st.port}-portga kirishni so'rasa — «Ruxsat berish» (faqat lokal tarmoq). Avans 1C da o'tkazilgach odatda 1 daqiqada keladi; Dimed yopiq bo'lsa 1C navbatda saqlab, keyin qayta yuboradi.
+      </p>
+      {st.inboxCount > 0 && (
+        <p className="text-amber-700 dark:text-amber-400">Qo'lda tanlash kutmoqda: {st.inboxCount} ta (xodim topilmadi yoki oy yopilgan) — Avanslar → «1C dan olish».</p>
+      )}
+      {last && (
+        <p className="text-xs text-slate-500">
+          Oxirgi qabul: {formatDateTime(last.at)} — {last.doc_number ? `№${last.doc_number}` : last.doc_id}{last.action === 'delete' ? ' (bekor)' : ''}: {PUSH_STATUS_LABEL[last.status] || last.status}
+          {last.message ? ` · ${last.message}` : ''}
+        </p>
+      )}
+      {msg && <Notice ok={msg.ok}>{msg.text}</Notice>}
+    </div>
+  )
+}
+
+/** 1C (MedHisob) avanslari (20): ulanish (olish yoki 1C o'zi yuboradi), xodimni moslash, avtomatik olish */
 function OnecCard() {
   const [cfg, setCfg] = useState(null)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState(null)
+  const [savedAt, setSavedAt] = useState(0)
   const reload = () => desktopOnec.getConfig().then(setCfg).catch(() => {})
   useEffect(() => { reload() }, [])
   const set = (k, v) => { setCfg((c) => ({ ...c, [k]: v })); setMsg(null) }
-  const FIELDS = ['mode', 'url', 'username', 'matchBy', 'autoEnabled', 'autoTime', 'odataEntity', 'odataAmountField', 'odataEmployeeField', 'odataIvmsField']
+  const FIELDS = ['mode', 'url', 'pushPort', 'username', 'matchBy', 'autoEnabled', 'autoTime', 'odataEntity', 'odataAmountField', 'odataEmployeeField', 'odataIvmsField']
   const payload = () => ({ ...Object.fromEntries(FIELDS.map((k) => [k, cfg[k]])), ...(password ? { password } : {}) })
 
   async function act(name, fn) {
@@ -433,6 +499,7 @@ function OnecCard() {
   }
   const save = () => act('save', async () => {
     const r = await desktopOnec.setConfig(payload())
+    setSavedAt(Date.now())
     if (!r.ok) throw new Error(r.error)
     setPassword('')
     await reload()
@@ -453,6 +520,7 @@ function OnecCard() {
 
   if (!cfg) return null
   const odata = cfg.mode === 'odata'
+  const push = cfg.mode === 'push'
   const mapCount = Object.keys(cfg.mapping || {}).length
   const last = cfg.last
   return (
@@ -462,37 +530,51 @@ function OnecCard() {
         <h3 className="font-semibold text-slate-800 dark:text-slate-100">1C (MedHisob) — avanslar</h3>
       </div>
       <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
-        Avanslar 1C dan olinadi (Avanslar → «1C dan olish»). Bir hujjat ikki marta olinmaydi. 1C tomonida nima qilish kerakligi — <code>1C-TODO.md</code>.
+        {push
+          ? '1C da «Kassadan xarajat» (Xodimga maosh) o\'tkazilganda avans o\'zi keladi; qayta o\'tkazilsa — yangilanadi, bekor qilinsa — o\'chadi. '
+          : 'Avanslar 1C dan olinadi (Avanslar → «1C dan olish»). Bir hujjat ikki marta olinmaydi. '}
+        1C tomonida nima qilish kerakligi — <code>1C-TODO.md</code>.
       </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Usul">
           <select className="input" value={cfg.mode} onChange={(e) => set('mode', e.target.value)}>
-            <option value="http">HTTP-servis (tavsiya)</option>
+            <option value="push">1C o'zi yuboradi (Connector, nashr shart emas)</option>
+            <option value="http">HTTP-servis (ilova 1C dan oladi)</option>
             <option value="odata">OData (standart interfeys)</option>
           </select>
         </Field>
-        <Field label="Manzil" hint={odata ? 'http://server/baza/odata/standard.odata' : 'http://server/baza/hs/dimed/advances'}>
-          <input className="input" value={cfg.url || ''} onChange={(e) => set('url', e.target.value)} placeholder={odata ? 'http://192.168.1.10/MedHisob/odata/standard.odata' : 'http://192.168.1.10/MedHisob/hs/dimed/advances'} />
-        </Field>
-        <Field label="1C login">
-          <input className="input" value={cfg.username || ''} onChange={(e) => set('username', e.target.value)} autoComplete="off" />
-        </Field>
-        <Field label="1C parol" hint={cfg.hasPassword ? 'Saqlangan (almashtirish uchun yangisini kiriting)' : 'Windows shifrlashi bilan saqlanadi'}>
-          <input className="input" type="password" value={password} onChange={(e) => { setPassword(e.target.value); setMsg(null) }} placeholder={cfg.hasPassword ? '••••••••' : ''} autoComplete="new-password" />
-        </Field>
+        {push ? (
+          <Field label="Qabul qilish porti" hint="1C shu portga yuboradi">
+            <input className="input tabular" type="number" min="1024" max="65535" value={cfg.pushPort ?? 8789} onChange={(e) => set('pushPort', Number(e.target.value))} />
+          </Field>
+        ) : (
+          <>
+            <Field label="Manzil" hint={odata ? 'http://server/baza/odata/standard.odata' : 'http://server/baza/hs/dimed/advances'}>
+              <input className="input" value={cfg.url || ''} onChange={(e) => set('url', e.target.value)} placeholder={odata ? 'http://192.168.1.10/MedHisob/odata/standard.odata' : 'http://192.168.1.10/MedHisob/hs/dimed/advances'} />
+            </Field>
+            <Field label="1C login">
+              <input className="input" value={cfg.username || ''} onChange={(e) => set('username', e.target.value)} autoComplete="off" />
+            </Field>
+            <Field label="1C parol" hint={cfg.hasPassword ? 'Saqlangan (almashtirish uchun yangisini kiriting)' : 'Windows shifrlashi bilan saqlanadi'}>
+              <input className="input" type="password" value={password} onChange={(e) => { setPassword(e.target.value); setMsg(null) }} placeholder={cfg.hasPassword ? '••••••••' : ''} autoComplete="new-password" />
+            </Field>
+          </>
+        )}
         <Field label="Xodimni moslash" hint={`Topilmaganini «1C dan olish» oynasida bir marta tanlang — eslab qolinadi${mapCount ? ` (hozir ${mapCount} ta)` : ''}`}>
           <select className="input" value={cfg.matchBy} onChange={(e) => set('matchBy', e.target.value)}>
             <option value="ivms">IVMS ID (bo'lmasa — F.I.Sh.)</option>
             <option value="name">F.I.Sh. bo'yicha</option>
           </select>
         </Field>
-        <div className="flex flex-col justify-end gap-2">
-          <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
-            <input type="checkbox" checked={!!cfg.autoEnabled} onChange={(e) => set('autoEnabled', e.target.checked)} />
-            Har kuni avtomatik olish (aniq moslanganlari)
-          </label>
-          <input type="time" className="input tabular" value={cfg.autoTime || '22:30'} onChange={(e) => set('autoTime', e.target.value)} disabled={!cfg.autoEnabled} />
-        </div>
+        {!push && (
+          <div className="flex flex-col justify-end gap-2">
+            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+              <input type="checkbox" checked={!!cfg.autoEnabled} onChange={(e) => set('autoEnabled', e.target.checked)} />
+              Har kuni avtomatik olish (aniq moslanganlari)
+            </label>
+            <input type="time" className="input tabular" value={cfg.autoTime || '22:30'} onChange={(e) => set('autoTime', e.target.value)} disabled={!cfg.autoEnabled} />
+          </div>
+        )}
         {odata && (
           <>
             <Field label="Hujjat (entity)" hint="masalan Document_Аванс">
@@ -512,10 +594,11 @@ function OnecCard() {
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         <button className="btn-primary" onClick={save} disabled={!!busy}>{busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Saqlash</button>
-        <button className="btn-secondary" onClick={test} disabled={!!busy || !cfg.url}>{busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} Ulanishni tekshirish</button>
+        {!push && <button className="btn-secondary" onClick={test} disabled={!!busy || !cfg.url}>{busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} Ulanishni tekshirish</button>}
         {mapCount > 0 && <button className="btn-ghost" onClick={clearMapping} disabled={!!busy}>Moslashlarni tozalash</button>}
       </div>
-      {last && (
+      {push && <OnecPushPanel saved={savedAt} />}
+      {!push && last && (
         <p className="mt-3 text-xs text-slate-500">
           Oxirgi avtomatik: {formatDateTime(last.at)} — {last.ok ? `${last.created} ta avans qo'shildi` : 'xato'}
           {last.pending ? ` · ${last.pending} ta xodim moslanmagan (qo'lda oling)` : ''}
