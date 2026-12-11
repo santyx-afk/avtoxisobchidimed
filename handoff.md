@@ -427,3 +427,11 @@ Keyingi PR (`feat/keldi-ketti`): yangi xom format va Приход/Уход juftl
 - Yechim (`desktop/updater.cjs`): avval `https://github.com/<repo>/releases/latest/download/latest.yml` (API emas, limit yo'q) — versiya, exe nomi, hajm, sha512 shu fayldan; exe `releases/download/v<versiya>/<nom>` dan. Bu yo'l ishlamasa — API (zaxira); limit xatosi tushunarli matn bilan.
 - Haqiqiy GitHub'da tekshirildi: 1.1.0 → 1.1.1 topildi, 82 MB yuklandi, sha512 mos.
 - 1.1.0 dagi eski tekshiruv API'ga bog'liq — 1.1.2 ni bir marta qo'lda o'rnatish kerak bo'lishi mumkin.
+
+## Smena hisobi — 11.12.2026 (v1.2.0, branch `fix/smena-hisobi`)
+- Smena turi punch vaqtidan aniqlanadi (`classifyShift`): kunlik ish ≥ `sutka_min_minutes` (standart 20 soat) — sutka; aks holda smena o'rtasi 06:00–18:00 — kunduzgi, boshqasi — tungi. Kunlik qatorda `shift_type`.
+- Sutka = 2 smena. Ikki xil smenada hisob birligi — smena (17 kun, 10 sutka = 27); sutkalik xodimda — sutka (12 soatlik smena = 0.5 sutka).
+- Ortiqcha smena (normadan oshgani) `extra_shift_rate` bilan to'lanadi (xodimda, bo'lmasa Sozlamalarda; 1 smena uchun). 0 yoki bo'sh — to'lanmaydi (izohda «to'lanmadi»).
+- Kunbay smenali xodimga smena turi narxlari: `shift_rate_day`, `shift_rate_night`, `shift_rate_sutka` (bo'sh — kunlik summa; sutka bo'sh — kunduzgi + tungi).
+- Уход bosilmagan smena: keyingi Приход'dan keyin Уход kelsa (cap ichida) — bu yangi smena, eskisi hisoblanmaydi. Xato tugma (keyin Уход yo'q) qoidasi saqlangan.
+- Supabase: `schema.sql`ni qayta ishga tushiring (yangi ustunlar va RPC).

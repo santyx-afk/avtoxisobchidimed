@@ -14,7 +14,7 @@ const pidOf = (v) => String(v ?? '').trim()
 // o'tgan oy qayta hisoblanganda shu shartlar bilan qoladi
 const SETTING_KEYS = [
   'late_penalty_per_min', 'grace_period_min', 'overtime_multiplier', 'weekend_multiplier', 'weekend_days', 'holidays',
-  'min_shift_minutes', 'early_leave_penalty_per_min', 'excused_paid',
+  'min_shift_minutes', 'early_leave_penalty_per_min', 'excused_paid', 'extra_shift_rate', 'sutka_min_minutes',
 ]
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj?.[k] !== undefined).map((k) => [k, obj[k]]))
 // snapshot'da ism ham saqlanadi (xodim keyin butunlay o'chirilsa ham tarixda nomi qoladi)

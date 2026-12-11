@@ -6,7 +6,9 @@ export const DEFAULT_SETTINGS = {
   overtime_multiplier: 1.5, // qo'shimcha ish soati koeffitsienti
   weekend_multiplier: 2, // dam olish kuni koeffitsienti
   weekend_days: [0], // 0=Yakshanba, 6=Shanba (bir nechta bo'lishi mumkin)
-  min_shift_minutes: 60, // shundan qisqa smena (juftlik) kun hisoblanmaydi (daqiqa; 0 — o'chirilgan)
+  min_shift_minutes: 60,
+  extra_shift_rate: 0, // smenalilar: normadan ortiq 1 smena narxi (so'm; 0 — ortiqcha smena to'lanmaydi). Xodim kartochkasidagi narx ustun
+  sutka_min_minutes: 1200, // smenalilar: kunlik ishlangan vaqt shundan kam bo'lmasa — sutka (= 2 smena), daqiqa // shundan qisqa smena (juftlik) kun hisoblanmaydi (daqiqa; 0 — o'chirilgan)
   early_leave_penalty_per_min: 0, // jadvaldan erta ketgan har daqiqa uchun jarima (so'm; 0 — faqat ko'rsatiladi)
   excused_paid: { vacation: true, sick: true, leave: false }, // sababli kunlar pullikmi (32)
   holidays: [], // bayram kunlari ['YYYY-MM-DD', ...] — jarima qilinmaydi, haq to'lanadi

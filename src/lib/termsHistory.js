@@ -6,6 +6,7 @@ export const TERM_KEYS = [
   'calc_type', 'monthly_salary', 'hourly_rate', 'daily_rate', 'work_start', 'work_end', 'lunch_minutes',
   'work_days', 'grace_period_min', 'late_penalty_per_min', 'overtime_multiplier', 'weekend_multiplier',
   'duty_24h', 'duty_days', 'two_shifts',
+  'shift_rate_day', 'shift_rate_night', 'shift_rate_sutka', 'extra_shift_rate',
 ]
 
 // Eski snapshot'da yo'q maydon — hisob paytida bo'lmagan: hozirgi kartochkadan emas, xavfsiz standartdan olinadi (8-band)
