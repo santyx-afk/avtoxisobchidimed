@@ -41,3 +41,21 @@ describe('payslipHtml', () => {
     expect(html).toContain('Buxgalter imzosi')
   })
 })
+
+describe('payslipHtml — pul satrlari netga teng', () => {
+  const s = {
+    ...summary, calculated_salary: 4000000, overtime_pay: 100000, weekend_pay: 50000, bonus_total: 300000,
+    penalties: 20000, early_leave_minutes: 10, deduction_total: 70000, advance_deduction: 500000,
+    extra_shift_pay: 500000, extra_shifts: 2,
+  }
+  s.net_salary = 4000000 + 100000 + 50000 + 300000 - 20000 - 70000 - 500000
+  const html = payslipHtml({ employee, summary: s, month: '2026-08' })
+  it('bonus, ushlanma va erta ketish jarimasi satrlari bor', () => {
+    expect(html).toContain('Bonus')
+    expect(html).toContain('300,000')
+    expect(html).toContain('Ushlanma')
+    expect(html).toContain('70,000')
+    expect(html).toContain('kech qolish va erta ketish')
+    expect(html).toContain('ortiqcha smena (2)')
+  })
+})

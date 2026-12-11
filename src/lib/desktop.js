@@ -3,15 +3,22 @@
 
 const api = () => (typeof window !== 'undefined' ? window.dimed : null)
 
+/** Fayl o'qilmasa (band, ruxsat yo'q) main jarayon { ok: false, error } qaytaradi — bo'sh baza deb olinmasin */
+function readOrThrow(name) {
+  const res = api().store.read(name)
+  if (res && typeof res === 'object' && res.ok === false) throw new Error(res.error || "Faylni o'qib bo'lmadi")
+  return res
+}
+
 /** mockDb uchun saqlash adapteri: ma'lumot diskdagi faylga yoziladi (sinxron — yarim yozilib qolmaydi) */
 export const desktopStorage = {
-  read: () => api().store.read('db'),
+  read: () => readOrThrow('db'),
   write: (text) => {
     const res = api().store.write('db', text)
     if (res && res.ok === false) throw new Error(res.error || 'Diskka yozib bo\'lmadi')
   },
   // qo'shimcha fayllar (oy xom punchlari: punches-YYYY-MM) — db.json dan alohida
-  readFile: (name) => api().store.read(name),
+  readFile: (name) => readOrThrow(name),
   writeFile: (name, text) => api().store.write(name, text),
 }
 

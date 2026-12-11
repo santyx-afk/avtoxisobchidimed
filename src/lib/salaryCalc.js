@@ -416,6 +416,8 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   const shifts = applyDayOverrides(allShifts, dayOverrides)
     .filter((s) => s.date.startsWith(`${month}-`))
     .map((s) => enforceMinShift(s, minShift))
+    // Punch Report: faqat bitta punch (kirish yoki chiqish yo'q) — kun hisoblanmaydi (xom rejimdagi Уход'siz kun kabi)
+    .map((s) => (!s.sessions && s.inMin != null && s.outMin == null ? { ...s, inMin: null, single: s.inMin } : s))
 
   // --- Kelmagan kunlar (kalendar bo'yicha, ish kunlari) ---
   const shiftByDate = new Map(shifts.map((s) => [s.date, s]))
@@ -513,15 +515,9 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
           ot = Math.min(Math.max(0, outMin - workEndAdj), Math.max(0, worked - scheduledMinutes))
           early = Math.max(0, workEndAdj - outMin - grace)
         }
-      } else {
-        // faqat bitta punch — to'liq ish kuni deb hisoblaymiz (izohda "tekshiring" deyiladi)
-        worked = isWeekend ? 0 : scheduledMinutes
-        incompleteDays.push(s.date)
-        // Punch smena boshiga yaqin — kirish (kechikish hisoblanadi); oxiriga yaqin —
-        // chiqish (kirish punchi unutilgan), bundan kechikish chiqarib bo'lmaydi
-        const isArrival = inMin - workStart < (workEndAdj - workStart) / 2
-        if (!isWeekend && isArrival) late = Math.max(0, inMin - workStart - grace)
       }
+    } else if (s.single != null) {
+      incompleteDays.push(s.date)
     }
 
     if (isWeekend) {
@@ -690,7 +686,7 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
     notes.unshift(`Ishlagan soat: ${totalHours} — asos ${formatSom(baseSalary)} so'm`)
   }
   if (incompleteDays.length > 0) {
-    notes.push(`${incompleteDays.length} kun faqat bitta punch (kirish yoki chiqish yo'q) — to'liq kun hisoblandi, tekshiring (${incompleteDays.map(formatDateShort).join(', ')})`)
+    notes.push(`${incompleteDays.length} kun faqat bitta punch (kirish yoki chiqish yo'q) — hisoblanmadi, kerak bo'lsa qo'lda tuzating (${incompleteDays.map(formatDateShort).join(', ')})`)
   }
   const fromSchedule = scheduleDates ? ', grafik bo\'yicha' : ''
   const breakdown = shiftBased && shiftValue > 0

@@ -292,9 +292,11 @@ describe('calcEmployeeSalary — sharhda topilgan xatolar', () => {
     expect(s.notes).toContain('bitta punch')
   })
 
-  it('bitta punch — ertalabki kech kirish: kechikish hisoblanadi', () => {
-    const s = calc(fix, [rec('2026-08-03', '08:30:00', '-')])
-    expect(s.total_late_minutes).toBe(25)
+  it("bitta punch (chiqish yo'q) — kun hisoblanmaydi, izohda ko'rsatiladi", () => {
+    const s = calc(fix, [rec('2026-08-03', '08:30:00', '-'), rec('2026-08-04', '08:00:00', '17:00:00')])
+    expect(s.work_days).toBe(1)
+    expect(s.total_late_minutes).toBe(0)
+    expect(s.notes).toContain('hisoblanmadi')
   })
 
   it("kech kelib kech ketish (10:00–19:00) overtime emas — oddiy kundan ko'p to'lanmaydi", () => {

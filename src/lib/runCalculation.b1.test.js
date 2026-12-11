@@ -61,9 +61,11 @@ describe('xom punchlar saqlanadi va «Qayta hisoblash» ulardan juftlikni qaytad
     expect(c.notes).not.toContain('Ketaman bosilmagan')
   })
 
-  it('Punch Report (holatsiz) yozuvlari xom punch sifatida saqlanmaydi', async () => {
+  it("Punch Report (holatsiz) yozuvlari xom punch sifatida saqlanmaydi, eski xom punchlar tozalanadi", async () => {
+    await db.saveRawPunches('2098-06', [{ date: '2098-06-01', time: '08:00:00', state: 'in' }])
     await saveReport({ month: '2098-06', fileName: 'x', source: 'manual', allDays: [], allSummaries: [], settings: {}, rawRecords: [{ date: '2098-06-01', firstIn: '08:00' }] })
-    expect(await db.getRawPunches('2098-06')).toBeNull()
+    const left = await db.getRawPunches('2098-06')
+    expect((left || []).some((r) => r?.state)).toBe(false)
   })
 })
 

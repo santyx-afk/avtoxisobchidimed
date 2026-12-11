@@ -38,22 +38,39 @@ export function setStorage(adapter) {
   storage = adapter
 }
 
+// Baza o'qilmadi (fayl band yoki buzilgan): bo'sh holat ko'rsatiladi, lekin ustidan yozilmaydi —
+// aks holda keyingi saqlash butun bazani o'chirib yuborardi
+let loadError = null
+export function storageLoadError() {
+  return loadError
+}
+
 function load() {
+  let raw
   try {
-    const raw = storage.read()
-    if (!raw) return emptyState()
+    raw = storage.read()
+    if (!raw) {
+      loadError = null
+      return emptyState()
+    }
     const parsed = JSON.parse(raw)
+    loadError = null
     return { ...emptyState(), ...parsed }
   } catch (e) {
+    loadError = raw ? "Ma'lumot fayli (db.json) buzilgan" : `Ma'lumot fayli o'qilmadi: ${e?.message || e}`
     return emptyState()
   }
 }
 
 function save(state) {
+  if (loadError) {
+    throw new Error(`${loadError} — saqlanmadi, ustidan yozilmaydi. Ilovani qayta oching yoki Sozlamalar → zaxiradan tiklang.`)
+  }
   try {
     storage.write(JSON.stringify(state))
   } catch (e) {
-    // e'tiborsiz (masalan xotira to'lgan)
+    // yozilmadi (fayl band, antivirus, disk yoki xotira to'lgan) — foydalanuvchi bilsin
+    throw new Error(`Ma'lumot saqlanmadi: ${e?.message || e}`)
   }
 }
 
@@ -65,7 +82,7 @@ export function registerDemoReportBuilder(fn) {
 
 export function seedIfEmpty() {
   const state = load()
-  if (state.seeded) return
+  if (state.seeded || loadError) return
   const now = new Date().toISOString()
   state.employees = DEMO_EMPLOYEES.map((e) => ({
     id: uid(),

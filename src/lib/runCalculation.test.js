@@ -100,8 +100,16 @@ describe('computeReport — IVMS ID va bir xil ismlar', () => {
     const { results, unmatchedNames } = computeReport({
       records: [rec('Karimov Sardor', '2026-08-03', '08:00:00', '17:00:00')], month: '2026-08', employees, settings,
     })
-    expect(results).toHaveLength(0)
+    expect(results).toHaveLength(1) // oy o'rtasida ketgan: ishlagan kunlari haqi saqlanadi
     expect(unmatchedNames).toHaveLength(0)
+  })
+
+  it('nofaol va faylda yozuvi yo\'q ishchi hisobga kirmaydi', () => {
+    const employees = [emp('Karimov Sardor', { is_active: false }), emp('Aliyeva Nigora')]
+    const { results } = computeReport({
+      records: [rec('Aliyeva Nigora', '2026-08-03', '08:00:00', '17:00:00')], month: '2026-08', employees, settings,
+    })
+    expect(results.map((r) => r.employee.name)).toEqual(['Aliyeva Nigora'])
   })
 })
 
@@ -327,5 +335,27 @@ describe('agent fayli: faqat «Нет» bo\'lsa oy ustidan yozilmaydi', () => {
   it("qo'lda yuklash ruxsat; Приход/Уход bor agent fayli o'tadi", async () => {
     await expect(processIvmsFile({ html: onlyNone, fileName: 'm.xls', source: 'manual' })).resolves.toBeTruthy()
     await expect(processIvmsFile({ html: withIn, fileName: 'a.xls', source: 'agent' })).resolves.toBeTruthy()
+  })
+})
+
+describe("terminaldan olish: to'g'ri oy ustidan yozilmaydi", () => {
+  it('isapi manbasi: faqat «Нет» bo\'lsa rad etiladi', async () => {
+    const M = '2097-06'
+    const onlyNone = rawHtml([['981', 'Faqat Net', `${M}-05 08:00:00`, 'none'], ['981', 'Faqat Net', `${M}-05 17:00:00`, 'none']])
+    await expect(processIvmsFile({ html: onlyNone, fileName: 'i.xls', source: 'isapi' })).rejects.toThrow('faqat «Нет»')
+    expect(await db.getReportByMonth(M)).toBeNull()
+  })
+
+  it("avval saqlangan Приход/Уход kunlari yangi ma'lumotda yo'q bo'lsa — rad etiladi; qo'lda yuklash o'tadi", async () => {
+    const M = '2097-07'
+    const full = rawHtml([
+      ['982', 'Toliq Kun', `${M}-03 08:00:00`, 'in'], ['982', 'Toliq Kun', `${M}-03 17:00:00`, 'out'],
+      ['982', 'Toliq Kun', `${M}-04 08:00:00`, 'in'], ['982', 'Toliq Kun', `${M}-04 17:00:00`, 'out'],
+    ])
+    const partial = rawHtml([['982', 'Toliq Kun', `${M}-04 08:00:00`, 'in'], ['982', 'Toliq Kun', `${M}-04 17:00:00`, 'out']])
+    await processIvmsFile({ html: full, fileName: 'i.xls', source: 'isapi' })
+    await expect(processIvmsFile({ html: partial, fileName: 'i.xls', source: 'isapi' })).rejects.toThrow("oy ustidan yozilmadi")
+    await expect(processIvmsFile({ html: full, fileName: 'i.xls', source: 'isapi' })).resolves.toBeTruthy()
+    await expect(processIvmsFile({ html: partial, fileName: 'm.xls', source: 'manual' })).resolves.toBeTruthy()
   })
 })

@@ -435,3 +435,12 @@ Keyingi PR (`feat/keldi-ketti`): yangi xom format va Приход/Уход juftl
 - Kunbay smenali xodimga smena turi narxlari: `shift_rate_day`, `shift_rate_night`, `shift_rate_sutka` (bo'sh — kunlik summa; sutka bo'sh — kunduzgi + tungi).
 - Уход bosilmagan smena: keyingi Приход'dan keyin Уход kelsa (cap ichida) — bu yangi smena, eskisi hisoblanmaydi. Xato tugma (keyin Уход yo'q) qoidasi saqlangan.
 - Supabase: `schema.sql`ni qayta ishga tushiring (yangi ustunlar va RPC).
+
+## Audit 11.12.2026, 5–11-xatolar (v1.2.1, branch `fix/audit-5-11`)
+- 5: Punch Report'da bitta punch (kirish yoki chiqish yo'q) kun hisoblanmaydi, izohda «hisoblanmadi».
+- 6: Fayl/terminaldan olishda shu oyda yozuvi bor nofaol xodim ham hisoblanadi (ishlagan kuni bo'lmasa chiqariladi) — «Qayta hisoblash» bilan bir xil.
+- 7: «Avtomatik qo'shish» bonus/ushlanma va smena grafigini ham oladi.
+- 8: Desktop/demo: yozish xatosi ko'rsatiladi; db.json buzilgan yoki o'qilmasa ustidan yozilmaydi.
+- 9: Terminal/agent: faqat «Нет» bo'lsa, yoki avval saqlangan Приход/Уход kunlari yangi ma'lumotda yo'q bo'lsa — oy ustidan yozilmaydi.
+- 10: Punch Report yuklansa oyning eski xom punchlari tozalanadi.
+- 11: Payslip: bonus, ushlanma, ortiqcha smena satrlari; erta ketish jarimasi nomda ko'rsatiladi.

@@ -13,4 +13,20 @@ describe('mockDb — almashtiriladigan saqlash (Windows ilova)', () => {
     expect(JSON.parse(disk).employees).toHaveLength(1)
     expect((await mock.listEmployees())[0].name).toBe('Test Ishchi')
   })
+
+  it('yozish xatosi yashirilmaydi', async () => {
+    mock.setStorage({ read: () => null, write: () => { throw new Error('fayl band') } })
+    await expect(mock.createEmployee({ name: 'X', calc_type: 'fix' })).rejects.toThrow('saqlanmadi')
+  })
+
+  it("buzilgan yoki o'qilmagan baza ustidan yozilmaydi", async () => {
+    const disk = '{buzilgan'
+    let written = false
+    mock.setStorage({ read: () => disk, write: () => { written = true } })
+    await expect(mock.createEmployee({ name: 'X', calc_type: 'fix' })).rejects.toThrow('buzilgan')
+    expect(written).toBe(false)
+    mock.setStorage({ read: () => { throw new Error('EBUSY') }, write: () => { written = true } })
+    await expect(mock.createEmployee({ name: 'X', calc_type: 'fix' })).rejects.toThrow("o'qilmadi")
+    expect(written).toBe(false)
+  })
 })
