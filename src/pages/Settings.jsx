@@ -66,6 +66,8 @@ export default function Settings() {
       weekend_multiplier: Number(form.weekend_multiplier) || 1,
       min_shift_minutes: Math.max(0, Number(form.min_shift_minutes ?? 60) || 0),
       early_leave_penalty_per_min: Math.max(0, Number(form.early_leave_penalty_per_min) || 0),
+      extra_shift_rate: Math.max(0, Number(form.extra_shift_rate) || 0),
+      sutka_min_minutes: Math.max(60, Math.round((Number(form.sutka_min_hours ?? 20) || 20) * 60)),
       excused_paid: { ...DEFAULT_EXCUSED_PAID, ...(form.excused_paid || {}) },
       weekend_days: form.weekend_days,
       holidays: form.holidays || [],
@@ -124,6 +126,12 @@ export default function Settings() {
             </Field>
             <Field label="Erta ketish jarimasi (so'm / daqiqa)" hint="jadvaldan oldin ketgan har daqiqa (0 — faqat ko'rsatiladi)">
               <input type="number" min="0" className="input tabular" value={form.early_leave_penalty_per_min ?? 0} onChange={(e) => set('early_leave_penalty_per_min', e.target.value)} />
+            </Field>
+            <Field label="Ortiqcha smena narxi (so'm / smena)" hint="smenalilar: normadan oshgan har smena (sutka = 2 smena). 0 — to'lanmaydi. Xodim kartochkasidagi narx ustun">
+              <input type="number" min="0" className="input tabular" value={form.extra_shift_rate ?? 0} onChange={(e) => set('extra_shift_rate', e.target.value)} />
+            </Field>
+            <Field label="Sutka chegarasi (soat)" hint="smenalilar: kunda shundan kam bo'lmagan ish — sutka (2 smena)">
+              <input type="number" min="1" max="30" step="0.5" className="input tabular" value={form.sutka_min_hours ?? (form.sutka_min_minutes ?? 1200) / 60} onChange={(e) => set('sutka_min_hours', e.target.value)} />
             </Field>
           </div>
           <div className="mt-4">

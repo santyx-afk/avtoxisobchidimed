@@ -17,7 +17,8 @@ describe('2-band: ikki xil smena — 26 soatgacha juftlik', () => {
   it('24 soatlik smena (Приход 08:31, Уход ertasi 08:20) — bitta smena', () => {
     const res = calc(two, [p('2026-11-01', '08:31:00', 'in'), p('2026-11-02', '08:20:00', 'out')])
     expect(day(res, '2026-11-01').sessions).toEqual([{ in: 511, out: 1440 + 500 }])
-    expect(res.summary.work_days).toBe(1)
+    expect(res.summary.work_days).toBe(2) // sutka = 2 smena (11.12.2026)
+    expect(res.summary.shift_sutka).toBe(1)
     expect(res.summary.notes).not.toContain('Ketaman bosilmagan')
   })
   it("26 soatdan uzun bo'lsa — yopilmagan + Приход'siz Уход", () => {
@@ -32,7 +33,7 @@ describe('3-band: chiqishda xato tugma (Приход o\'rniga Приход)', ()
     const res = calc(two, [p('2026-11-01', '08:21:00', 'in'), p('2026-11-02', '08:32:00', 'in')])
     expect(day(res, '2026-11-01').sessions).toEqual([{ in: 501, out: 1440 + 512 }])
     expect(day(res, '2026-11-02')).toBeUndefined()
-    expect(res.summary.work_days).toBe(1)
+    expect(res.summary.work_days).toBe(2) // 24 soat — sutka = 2 smena
   })
   it('kunduzgi xodim: 08:00 Приход, 17:05 Приход — smena 08:00–17:05', () => {
     const res = calc(fix, [p('2026-11-03', '08:00:00', 'in'), p('2026-11-03', '17:05:00', 'in')])

@@ -186,6 +186,18 @@ alter table public.salary_calculations add column if not exists excused_paid_day
 alter table public.salary_calculations add column if not exists missed_scheduled integer default 0;
 alter table public.attendance_records  add column if not exists early_leave_minutes integer default 0;
 alter table public.attendance_records  add column if not exists excuse text;
+-- Smena hisobi (11.12.2026): smena turi narxlari, ortiqcha smena narxi, sutka = 2 smena
+alter table public.employees           add column if not exists shift_rate_day numeric;
+alter table public.employees           add column if not exists shift_rate_night numeric;
+alter table public.employees           add column if not exists shift_rate_sutka numeric;
+alter table public.employees           add column if not exists extra_shift_rate numeric;
+alter table public.salary_calculations add column if not exists shift_day integer default 0;
+alter table public.salary_calculations add column if not exists shift_night integer default 0;
+alter table public.salary_calculations add column if not exists shift_sutka integer default 0;
+alter table public.salary_calculations add column if not exists extra_shifts numeric default 0;
+alter table public.salary_calculations add column if not exists extra_shift_pay numeric default 0;
+alter table public.salary_calculations alter column work_days type numeric;
+alter table public.attendance_records  add column if not exists shift_type text;
 
 -- Oyiga bitta hisobot: eski dublikatlardan eng oxirgisi qoladi (ilova ham shuni ko'rsatardi)
 delete from public.monthly_reports r
@@ -311,11 +323,11 @@ begin
     delete from public.attendance_records where report_id = p_report_id;
     insert into public.attendance_records
       (employee_id, report_id, date, day_of_week, check_in, check_out,
-       is_weekend, worked_minutes, late_minutes, overtime_minutes, sessions, issues, early_leave_minutes, excuse)
+       is_weekend, worked_minutes, late_minutes, overtime_minutes, sessions, issues, early_leave_minutes, excuse, shift_type)
     select a.employee_id, p_report_id, a.date, a.day_of_week, a.check_in, a.check_out,
            coalesce(a.is_weekend, false), coalesce(a.worked_minutes, 0),
            coalesce(a.late_minutes, 0), coalesce(a.overtime_minutes, 0), a.sessions, a.issues,
-           coalesce(a.early_leave_minutes, 0), a.excuse
+           coalesce(a.early_leave_minutes, 0), a.excuse, a.shift_type
     from jsonb_populate_recordset(null::public.attendance_records, p_attendance) a;
   end if;
   delete from public.salary_calculations where report_id = p_report_id;
@@ -324,13 +336,16 @@ begin
      overtime_hours, weekend_hours, late_count, total_late_minutes, base_salary,
      calculated_salary, overtime_pay, weekend_pay, penalties, advance_deduction,
      net_salary, difference, notes, employee_snapshot,
-     early_leave_count, early_leave_minutes, bonus_total, deduction_total, excused_days, excused_paid_days, missed_scheduled)
+     early_leave_count, early_leave_minutes, bonus_total, deduction_total, excused_days, excused_paid_days, missed_scheduled,
+     shift_day, shift_night, shift_sutka, extra_shifts, extra_shift_pay)
   select c.employee_id, p_report_id, c.work_days, c.expected_work_days, c.total_hours, c.regular_hours,
          c.overtime_hours, c.weekend_hours, c.late_count, c.total_late_minutes, c.base_salary,
          c.calculated_salary, c.overtime_pay, c.weekend_pay, c.penalties, c.advance_deduction,
          c.net_salary, c.difference, c.notes, c.employee_snapshot,
          coalesce(c.early_leave_count, 0), coalesce(c.early_leave_minutes, 0), coalesce(c.bonus_total, 0),
-         coalesce(c.deduction_total, 0), coalesce(c.excused_days, 0), coalesce(c.excused_paid_days, 0), coalesce(c.missed_scheduled, 0)
+         coalesce(c.deduction_total, 0), coalesce(c.excused_days, 0), coalesce(c.excused_paid_days, 0), coalesce(c.missed_scheduled, 0),
+         coalesce(c.shift_day, 0), coalesce(c.shift_night, 0), coalesce(c.shift_sutka, 0),
+         coalesce(c.extra_shifts, 0), coalesce(c.extra_shift_pay, 0)
   from jsonb_populate_recordset(null::public.salary_calculations, coalesce(p_calculations, '[]'::jsonb)) c;
 end
 $$;
@@ -361,11 +376,11 @@ begin
 
   insert into public.attendance_records
     (employee_id, report_id, date, day_of_week, check_in, check_out,
-     is_weekend, worked_minutes, late_minutes, overtime_minutes, sessions, issues, early_leave_minutes, excuse)
+     is_weekend, worked_minutes, late_minutes, overtime_minutes, sessions, issues, early_leave_minutes, excuse, shift_type)
   select a.employee_id, r.id, a.date, a.day_of_week, a.check_in, a.check_out,
          coalesce(a.is_weekend, false), coalesce(a.worked_minutes, 0),
          coalesce(a.late_minutes, 0), coalesce(a.overtime_minutes, 0), a.sessions, a.issues,
-           coalesce(a.early_leave_minutes, 0), a.excuse
+           coalesce(a.early_leave_minutes, 0), a.excuse, a.shift_type
   from jsonb_populate_recordset(null::public.attendance_records, coalesce(p_attendance, '[]'::jsonb)) a;
 
   perform public.replace_report_calculations(r.id, p_calculations);
