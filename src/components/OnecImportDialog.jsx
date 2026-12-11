@@ -52,11 +52,15 @@ export default function OnecImportDialog({ month, employees, actor, onClose, onI
 
   return (
     <Modal open onClose={busy ? () => {} : onClose} title={`1C dan avanslar — ${formatMonth(month)}`} size="xl">
-      {state.loading && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> 1C dan olinmoqda…</p>}
+      {state.loading && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Yuklanmoqda…</p>}
       {state.error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-500/10 dark:text-red-300">{state.error}</p>}
       {!state.loading && !state.error && (
         <div className="space-y-3">
-          {rows.length === 0 ? <p className="text-sm text-slate-500">Bu oy uchun 1C da avans yo'q.</p> : (
+          {rows.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              {state.cfg?.mode === 'push' ? 'Qo\'lda tanlash kutayotgan 1C avansi yo\'q — 1C dan kelganlari avtomatik qo\'shilgan.' : 'Bu oy uchun 1C da avans yo\'q.'}
+            </p>
+          ) : (
             <div className="max-h-[55vh] overflow-auto rounded-xl border border-slate-200 dark:border-slate-700">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500 dark:bg-slate-800">

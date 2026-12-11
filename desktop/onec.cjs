@@ -1,14 +1,17 @@
-// 1C (MedHisob) dan oy avanslarini olish (20-band) — main jarayon tomoni.
-// Ikki usul: 'http' — 1C HTTP-servis (1C-TODO.md dagi JSON), 'odata' — 1C standart OData interfeysi.
-// Parol OS shifrlashi bilan saqlanadi (encrypt/decrypt main.cjs dan beriladi). Avanslarni yaratish —
+// 1C (MedHisob) avanslari (20-band) — main jarayon tomoni.
+// Uch usul: 'http' — ilova 1C HTTP-servisidan oladi (1C-TODO.md dagi JSON), 'odata' — 1C standart OData interfeysi,
+// 'push' — 1C o'zi yuboradi (Kassadan xarajat o'tkazilganda, HTTPConnector bilan; qabul — desktop/onecPush.cjs).
+// Parol/token OS shifrlashi bilan saqlanadi (encrypt/decrypt main.cjs dan beriladi). Avanslarni yaratish —
 // renderer'da (ma'lumot qatlami, bitta yozuvchi); bu modul faqat oladi va bir xil ko'rinishga keltiradi.
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
+const MODES = ['http', 'odata', 'push']
 
 const ONEC_DEFAULTS = {
-  mode: 'http', // 'http' | 'odata'
+  mode: 'http', // 'http' | 'odata' | 'push'
   url: '', // http: .../hs/dimed/advances ; odata: .../odata/standard.odata
+  pushPort: 8789, // push: 1C shu portga yuboradi (http://<ilova IP>:8789/onec/advance)
   username: '',
   matchBy: 'ivms', // 'ivms' | 'name' — xodimni moslash
   autoEnabled: false, // har kuni (shu vaqtda) joriy oy avanslarini olish
@@ -35,8 +38,13 @@ function mergeOnecConfig(saved, input, encrypt) {
   const inp = input || {}
   const next = { ...cur }
   if (inp.mode !== undefined) {
-    if (!['http', 'odata'].includes(inp.mode)) throw new Error('Usul noto\'g\'ri')
+    if (!MODES.includes(inp.mode)) throw new Error('Usul noto\'g\'ri')
     next.mode = inp.mode
+  }
+  if (inp.pushPort !== undefined) {
+    const port = Number(inp.pushPort)
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Port 1024–65535 oralig\'ida bo\'lsin')
+    next.pushPort = port
   }
   if (inp.url !== undefined) next.url = cleanUrl(inp.url)
   if (inp.username !== undefined) next.username = String(inp.username).trim()
@@ -56,15 +64,40 @@ function mergeOnecConfig(saved, input, encrypt) {
   }
   if (inp.password) next.secret = encrypt(String(inp.password))
   if (inp.clearPassword) delete next.secret
-  if (next.autoEnabled && !next.url) throw new Error('Avtomatik olish uchun 1C manzilini kiriting')
+  if (next.mode !== 'push' && next.autoEnabled && !next.url) throw new Error('Avtomatik olish uchun 1C manzilini kiriting')
   return next
 }
 
-/** Renderer'ga — parolsiz */
+/** Renderer'ga — parolsiz va push tokenisiz (token alohida: onec:pushStatus) */
 function publicOnecConfig(saved, hasPassword) {
   const rest = { ...ONEC_DEFAULTS, ...(saved || {}) }
   delete rest.secret
+  delete rest.pushSecret
   return { ...rest, hasPassword: !!hasPassword }
+}
+
+// ---------- push: qo'lda tanlash kutayotgan 1C avanslari (xodim topilmadi / oy yopilgan) ----------
+const INBOX_MAX = 500
+
+/**
+ * 1C so'rovi natijasidan keyin kutish ro'yxati: 'pending' — qo'shiladi (eskisi almashadi), boshqasi — olib tashlanadi.
+ * Ro'yxat «1C dan olish» oynasida ko'rinadi (onec:fetch push rejimida shu yerdan beradi).
+ */
+function inboxApply(inbox, item, result, at = new Date().toISOString()) {
+  const list = (Array.isArray(inbox) ? inbox : []).filter((x) => x && x.doc_id !== item.doc_id)
+  if (result?.status === 'pending' && item.action !== 'delete') {
+    const rest = { ...item }
+    delete rest.action
+    list.push({ ...rest, reason: result.reason || '', received_at: at })
+  }
+  return list.slice(-INBOX_MAX)
+}
+
+/** Oy bo'yicha kutayotganlar — normalizeOnec bergan ko'rinishda */
+function inboxForMonth(inbox, month) {
+  return (Array.isArray(inbox) ? inbox : [])
+    .filter((x) => x && x.month === month)
+    .map(({ doc_id, doc_number, date, month: m, amount, employee_ivms_id, employee_name, comment }) => ({ doc_id, doc_number, date, month: m, amount, employee_ivms_id, employee_name, comment }))
 }
 
 function monthRange(month) {
@@ -194,4 +227,4 @@ async function fetchOnecAdvances(cfg, password, month, { fetchImpl = fetch, time
   return normalizeOnec(json, cfg, month)
 }
 
-module.exports = { ONEC_DEFAULTS, mergeOnecConfig, publicOnecConfig, buildOnecUrl, normalizeOnec, fetchOnecAdvances, monthRange }
+module.exports = { ONEC_DEFAULTS, mergeOnecConfig, publicOnecConfig, buildOnecUrl, normalizeOnec, fetchOnecAdvances, monthRange, inboxApply, inboxForMonth }

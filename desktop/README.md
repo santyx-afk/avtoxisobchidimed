@@ -15,7 +15,8 @@ ma'lumot dastur ichidagi tugma bilan olinadi. Python agent kerak emas.
 ## Ma'lumot qayerda
 `%APPDATA%\dimed-salary\data\` — `db.json` (baza), `punches-YYYY-MM.json` (oyning xom punchlari), `auth.json` (parol hashi),
 `isapi.json` (terminal sozlamalari; parol Windows shifrlashi bilan), `auto.json` (avtomatik olish, Telegram — token shifrlangan),
-`lan.json` / `lan-users.json` (lokal tarmoq, parol xeshlari), `mcp.json` (AI ulanishi tokeni), `onec.json` (1C ulanishi — parol shifrlangan).
+`lan.json` / `lan-users.json` (lokal tarmoq, parol xeshlari), `mcp.json` (AI ulanishi tokeni), `onec.json` (1C ulanishi — parol va push tokeni shifrlangan),
+`onec-inbox.json` (1C dan kelgan, xodimi qo'lda tanlanishi kerak avanslar).
 Har kuni `backups\` ga avtomatik nusxa olinadi (oxirgi 14 kun); ixtiyoriy — ikkinchi disk/fleshkaga ham.
 Sozlamalar → «Zaxira nusxani saqlash / tiklash».
 
@@ -25,6 +26,10 @@ Sozlamalar → «Avtomatik olish va Telegram»: har kuni (standart 23:00) joriy 
 Bot: @BotFather → /newbot → token; rahbar botga /start yozadi → «Chat ID topish». Dastur ochiq (yoki yig'ilgan) turishi kerak.
 
 ## 1C (MedHisob)
+- **1C o'zi yuboradi (push, tavsiya):** Sozlamalar → «1C (MedHisob) — avanslar» → usul «1C o'zi yuboradi». Ilova `8789`-portda
+  (faqat lokal tarmoq, Bearer token) `POST /onec/advance` ni qabul qiladi. 1C da «Kassadan xarajat» (Xodimga maosh) o'tkazilganda
+  `1c/DimedSync.bsl` uni `HTTPConnector` bilan yuboradi: yangi — avans qo'shiladi, qayta o'tkazilgan — yangilanadi, bekor qilingan — o'chadi.
+  Xodim topilmasa yoki oy yopilgan bo'lsa — Avanslar → «1C dan olish» oynasida qo'lda tanlanadi.
 - **Avanslarni olish:** Sozlamalar → «1C (MedHisob) — avanslar» (HTTP-servis yoki OData manzili, login/parol, moslash: IVMS ID yoki F.I.Sh.).
   Avanslar → «1C dan olish»: ro'yxat, xodimni moslash (qo'lda tanlangani eslab qolinadi), «Qo'shish» → oy qayta hisoblanadi.
   Bir 1C hujjati ikki marta olinmaydi (`onec_doc_id`). Ixtiyoriy — har kuni avtomatik (faqat aniq moslanganlari).
@@ -92,4 +97,4 @@ npm run desktop     # build + Electron ochiladi
 npm run dist:win    # Windows o'rnatuvchi (release/*.exe) — Windows da yoki CI da
 ```
 Kod tuzilishi: `desktop/main.cjs` (oyna, IPC), `preload.cjs` (ko'prik), `isapi.cjs` (terminal), `fileStore.cjs` (disk, qulf),
-`authStore.cjs` (parol), `notify.cjs` (Telegram), `lanServer.cjs` / `lanUsers.cjs` (lokal tarmoq), `mcpEndpoint.cjs` + `mcp/` (AI), `onec.cjs` (1C). Sayt kodi `window.dimed` orqali ulanadi (`src/lib/desktop.js`).
+`authStore.cjs` (parol), `notify.cjs` (Telegram), `lanServer.cjs` / `lanUsers.cjs` (lokal tarmoq), `mcpEndpoint.cjs` + `mcp/` (AI), `onec.cjs` (1C), `onecPush.cjs` (1C dan qabul qilish). Sayt kodi `window.dimed` orqali ulanadi (`src/lib/desktop.js`).

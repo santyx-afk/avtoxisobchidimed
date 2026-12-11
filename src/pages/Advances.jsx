@@ -8,6 +8,8 @@ import { assertMonthUnlocked } from '../lib/monthLock'
 import * as db from '../lib/db'
 import { IS_DESKTOP } from '../lib/config'
 import { useAuth } from '../lib/auth'
+import { desktopOnec } from '../lib/desktop'
+import { DATA_UPDATED_EVENT } from '../lib/autoFetchDesktop'
 import OnecImportDialog from '../components/OnecImportDialog'
 
 export default function Advances() {
@@ -21,7 +23,13 @@ export default function Advances() {
   const [recalcing, setRecalcing] = useState(false)
   const [pageError, setPageError] = useState('')
   const [onecOpen, setOnecOpen] = useState(false)
+  const [onecPending, setOnecPending] = useState(0) // push: qo'lda tanlash kutayotgan 1C avanslari
   const { user } = useAuth()
+
+  const reloadOnecPending = () => {
+    if (!IS_DESKTOP) return
+    desktopOnec.getConfig().then((c) => setOnecPending(c?.mode === 'push' ? c.inboxCount || 0 : 0)).catch(() => {})
+  }
 
   async function loadMonths() {
     const reports = await db.listReports()
@@ -48,6 +56,16 @@ export default function Advances() {
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- faqat sahifa ochilganda
   }, [])
+
+  // 1C dan avans kelganda (push) yoki avtomatik olishdan keyin — ro'yxat yangilanadi
+  useEffect(() => {
+    if (!IS_DESKTOP) return undefined
+    reloadOnecPending()
+    const on = () => { reloadAdvances(month).catch(() => {}); reloadOnecPending() }
+    window.addEventListener(DATA_UPDATED_EVENT, on)
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, on)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tanlangan oy o'zgarganda qayta ulanadi
+  }, [month])
 
   async function afterChange(m) {
     await reloadAdvances(m)
@@ -92,8 +110,9 @@ export default function Advances() {
           {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
         </select>
         {IS_DESKTOP && (
-          <button onClick={() => setOnecOpen(true)} className="btn-secondary" title="1C (MedHisob) dagi avans hujjatlarini olish">
+          <button onClick={() => setOnecOpen(true)} className="btn-secondary" title={onecPending ? "1C dan kelgan, xodimi qo'lda tanlanishi kerak bo'lgan avanslar" : '1C (MedHisob) dagi avans hujjatlarini olish'}>
             <Landmark className="h-4 w-4" /> 1C dan olish
+            {onecPending > 0 && <span className="badge-amber ml-1">{onecPending}</span>}
           </button>
         )}
         <button onClick={() => setModalOpen(true)} className="btn-primary">
@@ -146,9 +165,10 @@ export default function Advances() {
           month={month}
           employees={employees}
           actor={user?.nickname || user?.email || ''}
-          onClose={() => setOnecOpen(false)}
+          onClose={() => { setOnecOpen(false); reloadOnecPending() }}
           onImported={async (res) => {
             setOnecOpen(false)
+            reloadOnecPending()
             await reloadAdvances(month)
             if (res.warnings?.length) window.alert(res.warnings.join('\n'))
           }}

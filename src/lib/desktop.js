@@ -49,10 +49,14 @@ export const desktopAuto = {
   setLast: (patch) => api().auto.setLast(patch),
 }
 export const desktopOnec = {
-  getConfig: () => api().onec.getConfig(), // { mode, url, username, matchBy, autoEnabled, autoTime, odata*, mapping, hasPassword, last, lastAutoDate }
+  getConfig: () => api().onec.getConfig(), // { mode, url, pushPort, username, matchBy, autoEnabled, autoTime, odata*, mapping, hasPassword, last, lastAutoDate, inboxCount, pushLast }
   setConfig: (cfg) => api().onec.setConfig(cfg), // { ok, error? }
   setLast: (patch) => api().onec.setLast(patch),
-  fetch: (month, input) => api().onec.fetch(month, input), // { ok, items, errors } | { ok:false, error }
+  fetch: (month, input) => api().onec.fetch(month, input), // { ok, items, errors } | { ok:false, error }; push — kutayotganlar
+  // push (1C o'zi yuboradi): { mode, port, running, error, token, addresses, inboxCount, last }
+  pushStatus: () => api().onec.pushStatus(),
+  newPushToken: () => api().onec.newPushToken(),
+  inboxRemove: (docIds) => api().onec.inboxRemove(docIds), // { ok, inboxCount }
 }
 export const desktopTelegram = {
   send: (messages) => api().telegram.send(messages), // [{chatId, text}] -> { ok, results:[{chatId, ok, error?}] }

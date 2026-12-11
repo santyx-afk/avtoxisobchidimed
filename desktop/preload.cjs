@@ -58,6 +58,9 @@ contextBridge.exposeInMainWorld('dimed', {
     setConfig: (cfg) => ipcRenderer.invoke('onec:setConfig', cfg),
     setLast: (patch) => ipcRenderer.invoke('onec:setLast', patch),
     fetch: (month, input) => ipcRenderer.invoke('onec:fetch', month, input),
+    pushStatus: () => ipcRenderer.invoke('onec:pushStatus'),
+    newPushToken: () => ipcRenderer.invoke('onec:newPushToken'),
+    inboxRemove: (docIds) => ipcRenderer.invoke('onec:inboxRemove', docIds),
   },
   telegram: {
     send: (messages) => ipcRenderer.invoke('telegram:send', messages),

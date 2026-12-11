@@ -4,7 +4,11 @@ Bu hujjat 1C dasturchisi uchun. Ilova (Dimed Salary exe) tomoni tayyor:
 - **Avanslarni olish (20-band):** Avanslar → «1C dan olish», yoki har kuni avtomatik.
 - **Oy natijasini eksport qilish (29-band):** Oylik tarixi → «1C (JSON)» / «1C (Excel)».
 
-1C tomonida bitta narsa kerak: oy avanslarini JSON qilib beradigan **HTTP-servis** (tavsiya etiladi) yoki **OData**.
+1C tomonida uch yo'ldan bittasi kerak:
+- **Variant C — 1C o'zi yuboradi (push, tavsiya).** Kassadan xarajat o'tkazilganda 1C avansni `HTTPConnector` bilan ilovaga yuboradi.
+  Veb-serverda (Apache/IIS) nashr qilish kerak emas. Qayta o'tkazilsa — avans yangilanadi, bekor qilinsa — o'chadi. **7-bo'lim.**
+- Variant A — ilova 1C dagi **HTTP-servisdan** oladi (4-bo'lim).
+- Variant B — ilova 1C ning **OData** interfeysidan oladi (5-bo'lim).
 
 > MedHisob — sizning konfiguratsiyangiz. Quyidagi hujjat va maydon nomlari (`Документ.Аванс`, `Сотрудник`,
 > `СуммаДокумента` …) **namuna**. Avans aslida qaysi hujjatda (yoki registrda) yozilishini 1C dasturchisi aniqlaydi.
@@ -232,11 +236,88 @@ Qoidalar:
 - Xodimni 1C da `ivms_id` bo'yicha (bo'lmasa `name`) toping.
 - `advances[].onec_doc_id` — 1C dan kelgan avans hujjati. Shu bo'yicha avansni 1C dagi hujjat bilan solishtirish mumkin.
 
-## 7. Tekshiruv ro'yxati
+## 7. Variant C — 1C o'zi yuboradi (push, tavsiya)
+
+Tayyor modul: [`1c/DimedSync.bsl`](1c/DimedSync.bsl). Konfiguratsiyadagi DynamoSync bilan bir xil sxema:
+hodisaga obuna hujjatni **navbatga** qo'yadi (kassir tarmoqni kutmaydi), reglament topshirig'i har daqiqada navbatni
+`HTTPConnector` (vbondarevsky/Connector) bilan yuboradi. Dimed yopiq bo'lsa hujjat navbatda qoladi va keyin qayta yuboriladi.
+
+**Avans** — `Document.CashExpense`, unda:
+- `OperationType = Enums.ExpenseOperationType.SalaryToEmployee` («Xodimga maosh») va `Employee` to'ldirilgan;
+- `Base` bo'sh (asosi `StaffAgreementAccrual` bo'lsa — bu kelishuv bo'yicha hisoblangan summani to'lash, avans emas);
+- valyuta so'm (yoki bo'sh).
+
+Qoida bitta joyda — `DimedSync.IsAdvance()`. Boshqacha bo'lsa, shu funksiyani o'zgartiring.
+
+### 7.1. Konfiguratorda (EDT) qo'shiladiganlar
+
+| Obyekt | Nomi | Sozlama |
+|---|---|---|
+| Rekvizit | `Catalog.Staff.IVMS_ID` | String(20). Xodim kartochkasida terminal (IVMS) ID'si |
+| Konstanta | `DimedSyncEnabled` | Boolean |
+| Konstanta | `DimedAppURL` | String(200), masalan `http://192.168.1.20:8789` |
+| Konstanta | `DimedAppToken` | String(100) — Dimed Sozlamalaridan nusxa |
+| Ma'lumotlar registri | `DimedSyncQueue` | Davriy emas, yozish — mustaqil. O'lchov `ObjectRef` — `DocumentRef.CashExpense`. Resurslar: `AttemptsCount` Number(5,0), `NextAttemptDate` Date (sana va vaqt), `QueuedAt` Date (sana va vaqt), `LastError` String(1024), `LastErrorDate` Date (sana va vaqt) |
+| Umumiy modul | `DimedSync` | Server, **Privileged**; matni — `1c/DimedSync.bsl` |
+| Hodisaga obuna | `DimedCashExpenseBeforeWrite` | Manba `DocumentObject.CashExpense`, hodisa `BeforeWrite`, ishlovchi `DimedSync.CashExpenseBeforeWrite` |
+| Hodisaga obuna | `DimedCashExpenseOnWrite` | Manba `DocumentObject.CashExpense`, hodisa `OnWrite`, ishlovchi `DimedSync.CashExpenseOnWrite` |
+| Reglament topshirig'i | `DimedSyncJob` | Metod `DimedSync.RunSync`, Predefined, Use; jadval — har kuni, har 60 soniyada |
+
+`IVMS_ID` qo'shilmaguncha modul kompilyatsiya bo'lmaydi (so'rovda `Doc.Employee.IVMS_ID` bor).
+Fayl rejimidagi baza: reglament topshiriqlari bitta ochiq seansda bajariladi (DynamoSync uchun ishlatilayotgan «yurituvchi» seansning o'zi yetadi).
+
+### 7.2. Ilovada (Dimed Salary)
+
+Sozlamalar → «1C (MedHisob) — avanslar»:
+1. Usul: **«1C o'zi yuboradi (Connector)»**, port (odatda `8789`), xodimni moslash: IVMS ID → **Saqlash**.
+2. Kartada ko'ringan **manzil** va **token**ni 1C konstantalariga kiriting: `DimedAppURL`, `DimedAppToken`.
+3. Windows xavfsizlik devori portga ruxsat so'rasa — ruxsat bering (faqat xususiy tarmoq). Server faqat lokal tarmoq manzillaridan qabul qiladi.
+
+So'ng 1C da `DimedSyncEnabled` konstantasini yoqing. Tekshirish (1C, server kontekstida, masalan tashqi qayta ishlashdan):
+
+```bsl
+Message(DimedSync.CheckConnection());                        // "OK: Dimed ulandi"
+Message(DimedSync.EnqueuePeriod(BegOfMonth(CurrentDate()), CurrentDate())); // joriy oy avanslarini bir marta yuborish
+DimedSync.ProcessQueueNow();
+```
+
+Yoki PowerShell'da (ilova kompyuterida; `TOKEN` — Sozlamalardagi token):
+
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:8789/onec/ping" -Headers @{ Authorization = "Bearer TOKEN" }
+```
+
+### 7.3. So'rov va javob
+
+`POST {DimedAppURL}/onec/advance`, `Authorization: Bearer {DimedAppToken}`, `Content-Type: application/json`:
+
+```json
+{ "action": "post", "doc_id": "3f2b8c1e-5a7d-11ef-8f2a-00155d010203", "doc_number": "KX-000123",
+  "date": "2026-12-10", "amount": 500000, "employee": { "ivms_id": "1001", "name": "Narimbetov Ali" },
+  "comment": "Kassa: Asosiy kassa" }
+```
+
+Hujjat endi avans bo'lmasa (o'tkazish bekor qilindi, o'chirishga belgilandi, turi/xodimi o'zgardi): `{ "action": "delete", "doc_id": "…" }`.
+
+| Kod | `status` | Ma'nosi | 1C navbati |
+|---|---|---|---|
+| 200 | `created` / `updated` / `unchanged` | Avans yozildi | olinadi |
+| 200 | `deleted` / `not_found` | Avans o'chirildi (yoki yo'q edi) | olinadi |
+| 202 | `pending` | Xodim topilmadi yoki oy yopilgan — ilovada Avanslar → «1C dan olish» oynasida qo'lda tanlanadi (tanlov eslab qolinadi) | olinadi, jurnalga ogohlantirish |
+| 400 | — | Ma'lumot noto'g'ri (summa, sana, xodim yo'q) | qayta urinish |
+| 401 / 429 | — | Token noto'g'ri / 5 marta xato token — 5 daqiqa blok | qayta urinish |
+| 409 | `locked` | Avval yozilgan avans yopilgan oyda — o'zgartirilmadi | qayta urinish (oy ochilgach o'tadi) |
+| 503 | — | Dimed oynasi yopiq | qayta urinish |
+
+Javob tanasi: `{ "ok": true, "status": "created", "message": "1C №KX-000123: avans qo'shildi — 500 000 so'm, 2026-12-10" }`.
+Navbat holati — `DimedSyncQueue` registri (`LastError` ustuni) va jurnal (`DimedSync.*` hodisalari).
+
+## 8. Tekshiruv ro'yxati
 
 - [ ] Avans qaysi hujjat/registrda ekani aniqlandi.
 - [ ] Xodim ma'lumotnomasiga `IVMS_ID` qo'shildi va to'ldirildi (ixtiyoriy, lekin tavsiya).
-- [ ] HTTP-servis `Dimed` / `advances` yozildi (yoki OData tarkibi sozlandi).
+- [ ] Variant C: `DimedSync` modul, `DimedSyncQueue` registri, 2 ta obuna, `DimedSyncJob`, 3 ta konstanta qo'shildi; `CheckConnection()` → OK.
+- [ ] (yoki) HTTP-servis `Dimed` / `advances` yozildi (yoki OData tarkibi sozlandi).
 - [ ] `dimed` foydalanuvchisi yaratildi (faqat o'qish).
 - [ ] Veb-serverda nashr qilindi; test so'rovi ilova kompyuteridan JSON qaytardi.
 - [ ] Ilovada «Ulanishni tekshirish» muvaffaqiyatli, «1C dan olish» oynasida xodimlar moslandi.
