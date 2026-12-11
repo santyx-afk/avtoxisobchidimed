@@ -367,7 +367,10 @@ function EmployeeForm({ employee, onClose, onSaved }) {
       payload.duty_days = shiftBased ? Number(form.duty_days) : null
     }
     // Smena narxlari — faqat kerak bo'lganda (sxema yangilanmagan bazada ham saqlash ishlashi uchun)
-    if (shiftBased || SHIFT_PRICE_KEYS.some((k) => employee?.[k] != null)) Object.assign(payload, shiftPrices(form, shiftBased))
+    // Faqat qiymati bor (yoki oldin bo'lgan) narxlar yuboriladi — schema.sql yangilanmagan Supabase'da xodimni saqlash buzilmasin
+    for (const [k, v] of Object.entries(shiftPrices(form, shiftBased))) {
+      if (v != null || employee?.[k] != null) payload[k] = v
+    }
     const pid = String(form.ivms_person_id ?? '').trim()
     if (pid || employee?.ivms_person_id) payload.ivms_person_id = pid || null
     const tg = String(form.telegram_chat_id ?? '').trim()
@@ -632,7 +635,6 @@ function termsPreview(form) {
   }
 }
 
-const SHIFT_PRICE_KEYS = ['shift_rate_day', 'shift_rate_night', 'shift_rate_sutka', 'extra_shift_rate']
 /** Smena narxlari: turi bo'yicha narx faqat kunbay smenalida; ortiqcha smena narxi — har smenali (bo'sh — umumiy sozlama) */
 function shiftPrices(form, shiftBased) {
   const num = (v) => (v === '' || v == null ? null : Math.max(0, Number(v) || 0))

@@ -170,6 +170,13 @@ export async function getCalculationsByMonth(month) {
 }
 
 // ---------- Saqlash — bitta tranzaksiyada (supabase/schema.sql dagi funksiyalar) ----------
+// v1.2.0: sutkalik xodimda yarim sutka (work_days kasr) — eski sxemada integer ustun xato beradi
+async function checkFractionalDays(calculations) {
+  if (!calculations?.some((c) => !Number.isInteger(Number(c.work_days ?? 0)))) return
+  const { error } = await supabase.from('salary_calculations').select('extra_shifts').limit(1)
+  if (error) throw new Error("Supabase sxemasi eski: supabase/schema.sql ni SQL Editor'da qayta ishga tushiring")
+}
+
 /** Oy hisobotini to'liq almashtiradi: eski hisobot + yangi davomat + natijalar */
 export async function saveMonthReport({ month, file_name, source, attendance, calculations, settings_snapshot = null }) {
   // Xom format (sessions/issues): sxema yangilanmagan bo'lsa juftliklar jimgina yo'qolmasin
@@ -177,6 +184,7 @@ export async function saveMonthReport({ month, file_name, source, attendance, ca
     const { error } = await supabase.from('attendance_records').select('sessions,issues').limit(1)
     check(error)
   }
+  await checkFractionalDays(calculations)
   const { data, error } = await supabase.rpc('save_month_report', {
     p_month: month,
     p_file_name: file_name,
@@ -191,6 +199,7 @@ export async function saveMonthReport({ month, file_name, source, attendance, ca
 
 /** Hisobot natijalarini almashtiradi (qayta hisoblash); snapshot berilsa — u ham yangilanadi */
 export async function replaceCalculationsForReport(reportId, records, settingsSnapshot = null, attendance = null) {
+  await checkFractionalDays(records)
   const { error } = await supabase.rpc('replace_report_calculations', {
     p_report_id: reportId,
     p_calculations: records,
