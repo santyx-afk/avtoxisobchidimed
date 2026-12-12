@@ -57,6 +57,18 @@ async function monthData(src, month) {
   return { report, calcs, employees, empMap, nameOf, daysBy, locked: (settings.locked_months || []).includes(month) }
 }
 
+// Smena stavkalari: 11.12.2026 patchi night_rate / duty_rate nomida saqlagan — yangi maydon bo'sh bo'lsa o'shandan o'qiladi
+const RATE_ALIAS = { night_rate: 'shift_rate_night', duty_rate: 'shift_rate_sutka' }
+const LEGACY_RATE_KEY = { shift_rate_night: 'night_rate', shift_rate_sutka: 'duty_rate' }
+const SHIFT_RATES = ['shift_rate_day', 'shift_rate_night', 'shift_rate_sutka']
+const isShiftBased = (e) => !!(e.two_shifts || e.duty_24h)
+/** Kartadagi qiymat (bo'sh — null); smena stavkasida eski maydon ham hisobga olinadi */
+function termOf(e, key) {
+  if (!SHIFT_RATES.includes(key)) return e[key] ?? null
+  const v = e[key] === null || e[key] === undefined || e[key] === '' ? e[LEGACY_RATE_KEY[key]] : e[key]
+  return Number(v) > 0 ? Number(v) : null
+}
+
 const summaryOf = (c) => ({
   kelgan_kun: c.work_days, kutilgan_kun: c.expected_work_days ?? null, jami_soat: c.total_hours,
   kechikish_soni: c.late_count, kechikish_daqiqa: c.total_late_minutes,
@@ -74,7 +86,7 @@ function previewOrRun(args, preview, run) {
 const TOOLS = [
   {
     name: 'list_employees',
-    description: 'Xodimlar ro\'yxati: ism, lavozim, hisoblash turi, oylik/kunlik stavka, IVMS ID, faolligi.',
+    description: 'Xodimlar ro\'yxati: ism, lavozim, hisoblash turi, oylik yoki smena stavkalari (kunduzgi/tungi/sutka, null — kiritilmagan), kutilgan smena, IVMS ID, faolligi.',
     inputSchema: { type: 'object', properties: { include_inactive: { type: 'boolean', description: 'Nofaollarni ham qo\'shish' } } },
     annotations: { readOnlyHint: true },
     async run(src, a) {
@@ -83,7 +95,11 @@ const TOOLS = [
       const employees = list.filter((e) => a.include_inactive || e.is_active !== false).map((e) => ({
         id: e.id, ism: e.name, ivms_id: e.ivms_person_id || null, lavozim: e.position || null, bolim: e.department || null,
         hisob_turi: e.calc_type, oylik: e.monthly_salary ?? null, kunlik: e.daily_rate ?? null,
-        smenali: !!(e.two_shifts || e.duty_24h), jadval: e.two_shifts || e.duty_24h ? null : `${String(e.work_start || '').slice(0, 5)}–${String(e.work_end || '').slice(0, 5)}`,
+        ...(e.calc_type === 'daily'
+          ? { kunduzgi: termOf(e, 'shift_rate_day') ?? e.daily_rate ?? null, tungi: termOf(e, 'shift_rate_night'), sutka: termOf(e, 'shift_rate_sutka') }
+          : { kunduzgi: null, tungi: null, sutka: null }),
+        smenali: isShiftBased(e), kutilgan_smena: isShiftBased(e) ? (e.duty_days ?? null) : null,
+        jadval: isShiftBased(e) ? null : `${String(e.work_start || '').slice(0, 5)}–${String(e.work_end || '').slice(0, 5)}`,
         faol: e.is_active !== false,
       }))
       return { jami: employees.length, employees }
@@ -225,6 +241,51 @@ const TOOLS = [
       return previewOrRun(a, { xodim: emp.name, summa: amount, sana: a.date, oy: month, shu_oy_avanslari_hozir: had, keyin: had + amount, sabab: a.reason || null }, async () => {
         const r = await src.write('addAdvance', { employee_id: emp.id, amount, date: a.date, reason: a.reason || null })
         return { bajarildi: true, xodim: emp.name, summa: amount, oy: month, qayta_hisoblandi: r.recalculated, ogohlantirish: r.warnings }
+      })
+    },
+  },
+  {
+    name: 'update_employee',
+    description: 'Xodimning oylik shartlarini o\'zgartirish: hisob turi (fix/daily), oylik, kunduzgi/tungi/sutka smena stavkalari, ortiqcha smena narxi, smenali (two_shifts/duty_24h), kutilgan smenalar soni, lavozim. Faqat berilgan maydonlar o\'zgaradi; bo\'sh qator ("") — maydonni tozalaydi. Audit logga «AI (MCP)» deb yoziladi. Oy avtomatik qayta hisoblanmaydi — keyin recalculate_month. Avval confirm\'siz chaqiring — o\'zgarish ko\'rsatiladi; rozilikdan keyin confirm: true.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        employee: { type: 'string', description: 'Ism (yoki qismi), IVMS ID yoki id' },
+        calc_type: { type: 'string', enum: ['fix', 'daily'], description: 'fix — oylik; daily — kunbay (har smena o\'z stavkasida)' },
+        monthly_salary: { type: ['number', 'string'], description: 'Fix oylik (so\'m)' },
+        daily_rate: { type: ['number', 'string'], description: 'Kunbay: kunduzgi smena stavkasi (so\'m)' },
+        shift_rate_day: { type: ['number', 'string'], description: 'Kunbay: kunduzgi stavka daily_rate dan boshqa bo\'lsa (odatda kerak emas — daily_rate ni bering)' },
+        shift_rate_night: { type: ['number', 'string'], description: 'Kunbay: tungi smena stavkasi (bo\'sh — kunduzgi olinadi)' },
+        shift_rate_sutka: { type: ['number', 'string'], description: 'Kunbay: sutka stavkasi (bo\'sh — kunduzgi + tungi olinadi)' },
+        extra_shift_rate: { type: ['number', 'string'], description: 'Fix smenali: normadan ortiq 1 smena narxi (bo\'sh — Sozlamalardagi, u ham bo\'lmasa oylik / kutilgan smenalar)' },
+        duty_days: { type: ['number', 'string'], description: 'Oyiga kutilgan smenalar soni (smenalilar uchun)' },
+        two_shifts: { type: 'boolean', description: 'Ikki xil smena (kunduzi / kechasi)' },
+        duty_24h: { type: 'boolean', description: 'Sutkalik smena (24 soat)' },
+        position: { type: 'string', description: 'Lavozim (80 belgigacha)' },
+        confirm: { type: 'boolean' },
+      },
+      required: ['employee'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    async run(src, a) {
+      const FIELDS = ['calc_type', 'monthly_salary', 'daily_rate', ...SHIFT_RATES, 'extra_shift_rate', 'duty_days', 'two_shifts', 'duty_24h', 'position']
+      const args = { ...a }
+      for (const [old, key] of Object.entries(RATE_ALIAS)) if (args[key] === undefined) args[key] = args[old]
+      const patch = Object.fromEntries(FIELDS.filter((k) => args[k] !== undefined).map((k) => [k, args[k]]))
+      if (!Object.keys(patch).length) throw new Error('Hech bo\'lmasa bitta maydon bering (masalan shift_rate_night)')
+      const emp = resolveEmployee(await src.read('listEmployees'), a.employee)
+      // Hisob turi almashsa dastur boshqa turning summalarini tozalaydi — oldindan ko'rsatiladi
+      const type = patch.calc_type || emp.calc_type
+      const cleared = (type === 'daily' ? ['monthly_salary'] : type === 'fix' ? ['daily_rate', ...SHIFT_RATES] : [])
+        .filter((k) => termOf(emp, k) != null || patch[k] !== undefined)
+      const next = { ...patch, ...Object.fromEntries(cleared.map((k) => [k, null])) }
+      if (patch.two_shifts === true && emp.duty_24h) next.duty_24h = false // bittasi yoqilsa, ikkinchisi o'chadi
+      if (patch.duty_24h === true && emp.two_shifts) next.two_shifts = false
+      const hozir = Object.fromEntries(Object.keys(next).map((k) => [k, termOf(emp, k)]))
+      const keyin = Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v === '' ? null : v]))
+      return previewOrRun(a, { xodim: emp.name, hozir, keyin }, async () => {
+        const r = await src.write('updateEmployee', { employee_id: emp.id, patch })
+        return { bajarildi: true, xodim: emp.name, oldin: r.before, keyin: r.after, eslatma: 'Oy qayta hisoblanmadi — kerak bo\'lsa recalculate_month' }
       })
     },
   },

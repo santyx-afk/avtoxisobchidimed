@@ -10,6 +10,7 @@ const ACTION_LABEL = {
   advance_add: "Avans qo'shildi",
   advance_delete: "Avans o'chirildi",
   recalculate: 'Oy qayta hisoblandi',
+  employee_update: "Xodim shartlari o'zgartirildi",
   'lan:createEmployee': "Xodim qo'shildi (LAN)",
   'lan:updateEmployee': "Xodim o'zgartirildi (LAN)",
   'lan:deleteEmployee': "Xodim o'chirildi (LAN)",

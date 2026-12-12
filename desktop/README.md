@@ -67,7 +67,7 @@ Windows Firewall so'rasa — «Private networks» ga ruxsat bering.
 
 ## AI (MCP) ulanishi
 Claude Desktop (yoki boshqa MCP ilova) xodimlar, oy hisobi, muammoli kunlar va avanslarni o'qiydi; kunni tuzatish,
-avans qo'shish, oyni qayta hisoblash — tasdiq bilan (`confirm: true`) va faqat dastur orqali (audit logda «AI (MCP)»).
+avans qo'shish, xodim shartlarini o'zgartirish, oyni qayta hisoblash — tasdiq bilan (`confirm: true`) va faqat dastur orqali (audit logda «AI (MCP)»).
 1. Sozlamalar → «AI (MCP) ulanishi» → Yoqish → Saqlash (faqat 127.0.0.1, token `mcp.json` da).
 2. Shu kartadagi config'ni nusxalab, Claude Desktop → Settings → Developer → Edit Config ga qo'ying. Namuna:
 ```json
@@ -86,7 +86,7 @@ avans qo'shish, oyni qayta hisoblash — tasdiq bilan (`confirm: true`) va faqat
 ```
 Node o'rnatilgan bo'lsa `"command": "node"` ham bo'ladi. Claude Desktop'ni qayta oching.
 Tool'lar: `list_employees`, `get_month_report`, `get_employee_salary`, `list_day_issues`, `list_advances` (o'qish);
-`fix_day`, `add_advance`, `recalculate_month` (yozish — avval o'zgarish ko'rsatiladi, rozilikdan keyin `confirm: true`).
+`fix_day`, `add_advance`, `update_employee`, `recalculate_month` (yozish — avval o'zgarish ko'rsatiladi, rozilikdan keyin `confirm: true`).
 Dastur yopiq bo'lsa — faqat o'qish (`db.json`), yozish rad etiladi. `db.json` ga hech qachon to'g'ridan-to'g'ri yozilmaydi;
 dasturning o'z yozuvlari fayl qulfi (`db.json.lock`) bilan.
 
