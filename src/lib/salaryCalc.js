@@ -228,10 +228,12 @@ export function buildShiftsFromPunches(punches, { workStart, workEnd, duty24 = f
     if (it.state === PUNCH_STATE.IN) {
       // ochiq smenada ≥4 soatdan keyingi Приход — chiqishda xato tugma bosilgan: chiqish deb olinadi.
       // Lekin shu Приход'dan keyin Уход kelsa (cap ichida) — bu yangi smenaning boshlanishi: eski smena
-      // Уход'siz (hisoblanmaydi), yangisi o'z Уход'i bilan yopiladi
+      // Уход'siz (hisoblanmaydi), yangisi o'z Уход'i bilan yopiladi. Уход darrov (1 soat ichida) kelsa —
+      // yangi smena emas, xato tugma tuzatilgan (Приход 18:01:47 → Уход 18:01:52)
       if (cur && cur.lastOut == null && it.sec - cur.sec >= MISPRESS_OUT) {
         const next = items[idx + 1]
-        const startsNew = next && next.state === PUNCH_STATE.OUT && next.sec - it.sec <= cap
+        const gap = next && next.state === PUNCH_STATE.OUT ? next.sec - it.sec : 0
+        const startsNew = gap >= DEFAULT_MIN_SHIFT * 60 && gap <= cap
         if (!startsNew) { cur.lastOut = it.sec; return }
         finish()
       }

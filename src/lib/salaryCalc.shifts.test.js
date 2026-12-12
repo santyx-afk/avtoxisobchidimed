@@ -106,6 +106,15 @@ describe("Уход bosilmagan kun hisoblanmaydi (ertasi kungi Приход bilan
     expect(day3.sessions).toEqual([{ in: 480, out: 1200 }])
     expect(res.summary.work_days).toBe(1)
   })
+  it('xato tugma darrov tuzatilgan (Приход 18:01:47, Уход 18:01:52) — kun yo\'qolmaydi', () => {
+    const recs = [p(d(5), '08:09:12', 'in'), p(d(5), '18:01:47', 'in'), p(d(5), '18:01:52', 'out')]
+    const shifts = buildShiftsFromPunches(recs, { workStart: 480, workEnd: 1020 })
+    expect(shifts).toHaveLength(1)
+    expect(shifts[0]).toMatchObject({ date: d(5), sessions: [{ in: 489, out: 1081 }], issues: [] })
+    // sutkadan keyin ham: ertasi 08:00 adashib Приход, 2 daqiqadan keyin Уход
+    const s = buildShiftsFromPunches([p(d(5), '08:00:00', 'in'), p(d(6), '08:00:00', 'in'), p(d(6), '08:02:00', 'out')], { workStart: 480, workEnd: 1020, free: true })
+    expect(s[0].sessions).toEqual([{ in: 480, out: 1440 + 482 }])
+  })
   it('xato tugma (keyin Уход kelmasa) — oldingidek chiqish deb olinadi', () => {
     const shifts = buildShiftsFromPunches([p(d(3), '08:00:00', 'in'), p(d(3), '17:05:00', 'in')], { workStart: 480, workEnd: 1020 })
     expect(shifts[0].sessions).toEqual([{ in: 480, out: 1025 }])
