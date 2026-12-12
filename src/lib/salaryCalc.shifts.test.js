@@ -46,12 +46,15 @@ describe('sutka = 2 smena', () => {
 
 describe('ortiqcha smenalar (normadan oshgani)', () => {
   const recs17 = Array.from({ length: 17 }, (_, i) => dayShift(i + 1)).flat() // 17 kunduzgi smena, norma 15
-  it("ortiqcha smena narxi 0 / kiritilmagan — to'lanmaydi", () => {
-    const res = calc(two, recs17)
-    expect(res.summary.calculated_salary).toBe(3000000)
-    expect(res.summary.extra_shifts).toBe(2)
-    expect(res.summary.extra_shift_pay).toBe(0)
-    expect(res.summary.notes).toContain("2 ta ortiqcha smena to'lanmadi")
+  it("ortiqcha smena narxi 0 / kiritilmagan — oylik / kutilgan narxida to'lanadi", () => {
+    for (const e of [two, { ...two, extra_shift_rate: 0 }, { ...two, extra_shift_rate: '' }]) {
+      const res = calc(e, recs17, { ...settings, extra_shift_rate: 0 })
+      expect(res.summary.calculated_salary).toBe(3400000) // 3 000 000 + 2 × (3 000 000 / 15)
+      expect(res.summary.extra_shifts).toBe(2)
+      expect(res.summary.extra_shift_pay).toBe(400000)
+      expect(res.summary.notes).toContain("2 ta ortiqcha smena to'landi (kutilgan 15): 2 smena × 200,000 = +400,000 so'm")
+      expect(res.summary.notes).not.toContain("to'lanmadi")
+    }
   })
   it("xodimda narx kiritilgan — har ortiqcha smena shu narxda to'lanadi", () => {
     const res = calc({ ...two, extra_shift_rate: 250000 }, recs17)
@@ -59,15 +62,21 @@ describe('ortiqcha smenalar (normadan oshgani)', () => {
     expect(res.summary.calculated_salary).toBe(3500000)
     expect(res.summary.notes).toContain("2 ta ortiqcha smena to'landi")
   })
-  it('Sozlamalardagi umumiy narx ham ishlaydi; xodimdagi 0 uni o\'chiradi', () => {
+  it('Sozlamalardagi umumiy narx ishlaydi; xodimdagi 0 — kiritilmagan degani (Sozlamalardagi olinadi)', () => {
     expect(calc(two, recs17, { ...settings, extra_shift_rate: 100000 }).summary.calculated_salary).toBe(3200000)
-    expect(calc({ ...two, extra_shift_rate: 0 }, recs17, { ...settings, extra_shift_rate: 100000 }).summary.calculated_salary).toBe(3000000)
+    expect(calc({ ...two, extra_shift_rate: 0 }, recs17, { ...settings, extra_shift_rate: 100000 }).summary.calculated_salary).toBe(3200000)
   })
   it('normani kesib o\'tgan sutka: bir smenasi normada, biri ortiqcha', () => {
     const recs = Array.from({ length: 14 }, (_, i) => dayShift(i + 1)).flat().concat(sutka(20)) // 14 + 2 = 16 smena
     const res = calc({ ...two, extra_shift_rate: 250000 }, recs)
     expect(res.summary.work_days).toBe(16)
     expect(res.summary.calculated_salary).toBe(3000000 + 250000)
+  })
+  it('sutkalik fix: ortiqcha yarim sutka — sutka narxining yarmi', () => {
+    const duty = { id: 'd', calc_type: 'fix', monthly_salary: 3000000, work_start: '08:00', work_end: '08:00', duty_24h: true, duty_days: 2 }
+    const res = calc(duty, [...sutka(2), ...sutka(4), ...dayShift(6)]) // 2.5 sutka, kutilgan 2
+    expect(res.summary.extra_shift_pay).toBe(750000)
+    expect(res.summary.calculated_salary).toBe(3750000)
   })
   it("normadan kam bo'lsa — ortiqcha yo'q", () => {
     const res = calc({ ...two, extra_shift_rate: 250000 }, recs17.slice(0, 20))
@@ -81,7 +90,7 @@ describe('smena turi narxlari (kunbay smenali)', () => {
   it("kunduzgi, tungi va sutka (kiritilmasa kunduzgi + tungi) narxlari", () => {
     const res = calc(kb, [...dayShift(2), ...nightShift(3), ...sutka(5)])
     expect(res.summary.calculated_salary).toBe(200000 + 250000 + 450000)
-    expect(res.summary.notes).toContain('Smena narxlari')
+    expect(res.summary.notes).toContain("Smenalar: kunduzgi 1 × 200,000, tungi 1 × 250,000, sutka 1 × 450,000 = 900,000 so'm")
   })
   it('sutka narxi alohida kiritilsa — shu', () => {
     const res = calc({ ...kb, shift_rate_sutka: 400000 }, sutka(5))
@@ -91,8 +100,10 @@ describe('smena turi narxlari (kunbay smenali)', () => {
     const res = calc({ ...two, calc_type: 'daily', daily_rate: 200000 }, [...dayShift(2), ...sutka(5)])
     expect(res.summary.calculated_salary).toBe(600000)
   })
-  it('shiftRatesOf sutkalikda standart: sutka narxi = kunlik summa', () => {
-    expect(shiftRatesOf({}, 400000, true)).toEqual({ day: 200000, night: 200000, sutka: 400000 })
+  it('shiftRatesOf: kunduzgi — daily_rate; tungi bo\'sh — kunduzgi; sutka bo\'sh — kunduzgi + tungi', () => {
+    expect(shiftRatesOf({ daily_rate: 200000 })).toEqual({ day: 200000, night: 200000, sutka: 400000 })
+    expect(shiftRatesOf({ daily_rate: 200000, shift_rate_night: 250000 })).toEqual({ day: 200000, night: 250000, sutka: 450000 })
+    expect(shiftRatesOf({ daily_rate: 200000, shift_rate_day: 180000, shift_rate_sutka: 300000 })).toEqual({ day: 180000, night: 180000, sutka: 300000 })
   })
 })
 

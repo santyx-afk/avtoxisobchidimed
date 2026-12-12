@@ -348,18 +348,29 @@ function listPoints(items, max = 8) {
  */
 const fmtUnits = (n) => String(Math.round(n * 10) / 10)
 
+// 11.12.2026 patchi (1.1.2 ustiga) stavkalarni shu nomlarda saqlagan — ma'lumot ko'chirilmaydi, faqat o'qiladi
+const LEGACY_RATE_KEY = { shift_rate_night: 'night_rate', shift_rate_sutka: 'duty_rate' }
+const isBlank = (v) => v === null || v === undefined || v === ''
+
+/** Xodim kartasidagi smena stavkasi (0 — kiritilmagan). Bo'sh bo'lsa — eski patch maydoni; aniq 0 — tozalangan */
+export function shiftRateOf(e, key) {
+  const v = Number(isBlank(e?.[key]) ? e?.[LEGACY_RATE_KEY[key]] : e[key])
+  return v > 0 ? v : 0
+}
+
+/** Stavka tozalanganda yoziladigan qiymat: eski patch maydoni turgan bo'lsa 0 (aks holda eski qiymat qaytib chiqardi) */
+export const clearedShiftRate = (e, key) => (Number(e?.[LEGACY_RATE_KEY[key]]) > 0 ? 0 : null)
+
 /** Xodimda smena turi bo'yicha narx kiritilganmi */
-export const hasShiftRates = (e) => ['shift_rate_day', 'shift_rate_night', 'shift_rate_sutka'].some((k) => Number(e?.[k]) > 0)
+export const hasShiftRates = (e) => ['shift_rate_day', 'shift_rate_night', 'shift_rate_sutka'].some((k) => shiftRateOf(e, k) > 0)
 
 /**
- * Smena turi narxlari: kiritilmagani standartdan. dailyRate — kunbay summa (ikki xil smenada bir smena,
- * sutkalikda bir sutka narxi). Sutka narxi kiritilmasa — kunduzgi + tungi.
+ * Kunbay xodimning smena narxlari: kunduzgi — daily_rate; tungi kiritilmasa — kunduzgi; sutka kiritilmasa — kunduzgi + tungi.
  */
-export function shiftRatesOf(e, dailyRate, duty = false) {
-  const unit = duty ? dailyRate / 2 : dailyRate
-  const day = Number(e?.shift_rate_day) > 0 ? Number(e.shift_rate_day) : unit
-  const night = Number(e?.shift_rate_night) > 0 ? Number(e.shift_rate_night) : unit
-  const sutka = Number(e?.shift_rate_sutka) > 0 ? Number(e.shift_rate_sutka) : day + night
+export function shiftRatesOf(e) {
+  const day = shiftRateOf(e, 'shift_rate_day') || Number(e?.daily_rate) || 0
+  const night = shiftRateOf(e, 'shift_rate_night') || day
+  const sutka = shiftRateOf(e, 'shift_rate_sutka') || day + night
   return { day, night, sutka }
 }
 
@@ -386,6 +397,8 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   // Ikki xil smena (kunduzi/kechasi): jadval yo'q, faqat Приход/Уход; kechikish va overtime yo'q
   const free = !duty && !!employee.two_shifts && kind !== 'legacy'
   const shiftBased = duty || free // smena soni bo'yicha hisob: dam olish kuni, kelmagan kun jarimasi yo'q
+  // Kunbay: har ishlangan kun (dam olish kuni ham) smena turi stavkasida; overtime va dam olish kuni puli yo'q
+  const isDaily = employee.calc_type === 'daily'
   const weekendDays = employeeRestDays(employee, settings)
   const grace = numOr(employee.grace_period_min, settings.grace_period_min)
   const penaltyPerMin = numOr(employee.late_penalty_per_min, settings.late_penalty_per_min)
@@ -439,23 +452,24 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   const missedScheduled = scheduleDates
     ? scheduleDates.filter((d) => shiftByDate.get(d)?.inMin == null && !excusedSet.has(d) && !isPending(d)) : []
   const pendingDates = []
-  // smenali: har kun smena turi (kunduzgi / tungi / sutka) aniqlanadi; sutka = 2 smena.
+  // smenali va kunbay: har kun smena turi (kunduzgi / tungi / sutka) aniqlanadi; sutka = 2 smena.
   // Ikki xil smenada hisob birligi — smena; sutkalik xodimda — sutka (kunduzgi/tungi smena = 0.5 sutka)
   const sutkaMin = Math.max(1, numOr(settings.sutka_min_minutes, DEFAULT_SUTKA_MIN))
   const shiftTypes = new Map() // sana -> 'day' | 'night' | 'sutka'
   const shiftCounts = { day: 0, night: 0, sutka: 0 }
   let shiftValue = 0 // smenalarda
-  if (shiftBased) {
+  if (shiftBased || isDaily) {
     for (const s of shifts) {
       if (s.inMin == null) continue
-      const worked = s.sessions ? s.sessions.reduce((t, x) => t + (x.out - x.in), 0) : 0
+      const worked = s.sessions ? s.sessions.reduce((t, x) => t + (x.out - x.in), 0) : (s.outMin ?? s.inMin) - s.inMin
       const type = classifyShift(s.inMin, s.outMin, worked, sutkaMin)
       shiftTypes.set(s.date, type)
       shiftCounts[type]++
       shiftValue += SHIFT_VALUE[type]
     }
-    workingDaysPresent = duty ? shiftValue / 2 : shiftValue
-  } else {
+  }
+  if (shiftBased) workingDaysPresent = duty ? shiftValue / 2 : shiftValue
+  else {
     for (let d = 1; d <= totalDays; d++) {
       const dateStr = `${month}-${String(d).padStart(2, '0')}`
       if (isRestDay(dateStr)) continue // dam olish yoki bayram — kutilgan ish kuni emas
@@ -566,10 +580,11 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
 
   // Pullik sababli kunlar ishlagan kun kabi to'lanadi
   const paidShifts = workingDaysPresent + paidExcused
-  // Smenali: kutilgandan ortiq smenalar «ortiqcha smena narxi» bilan to'lanadi (xodim kartochkasida, bo'lmasa
-  // Sozlamalarda; 1 smena uchun, sutka = 2 smena). Narx 0 yoki kiritilmagan — ortiqcha smena to'lanmaydi.
-  const extraShifts = shiftBased ? Math.max(0, paidShifts - expected) : 0
-  const extraRate = Math.max(0, numOr(employee.extra_shift_rate, settings.extra_shift_rate))
+  // Fix smenali: kutilgandan ortiq smenalar «ortiqcha smena narxi» bilan to'lanadi (xodim kartochkasida, bo'lmasa
+  // Sozlamalarda; 1 smena uchun, sutka = 2 smena). Ikkalasi ham 0 yoki bo'sh — oddiy smena narxida (oylik / kutilgan).
+  // Kunbayda ortiqcha degan tushuncha yo'q: har smena o'z stavkasida.
+  const extraShifts = shiftBased && !isDaily ? Math.max(0, workingDaysPresent - Math.max(0, expected - paidExcused)) : 0
+  let extraRate = [employee.extra_shift_rate, settings.extra_shift_rate].map(Number).find((v) => v > 0) || 0
   let extraPay = 0
 
   const advanceTotal = advances.reduce((s, a) => s + (Number(a.amount) || 0), 0)
@@ -585,7 +600,7 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   let overtimePay = 0
   let weekendPay = 0
   let absenceDeduction = 0
-  let shiftRatePay = null
+  let shiftPay = 0 // kunbay: smenalar o'z stavkasida
 
   if (employee.calc_type === 'hourly') {
     const rate = Number(employee.hourly_rate) || 0
@@ -598,43 +613,37 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
   } else {
     // fix oylik yoki kunbay (daily) — ikkalasi ham kunlik stavka asosida
     let dailyRate
-    if (employee.calc_type === 'daily') {
-      // Kunbay: kunlik summa to'g'ridan-to'g'ri kiritiladi
+    if (isDaily) {
+      // Kunbay: kunduzgi smena summasi to'g'ridan-to'g'ri kiritiladi
       dailyRate = Number(employee.daily_rate) || 0
-      baseSalary = round(dailyRate * expected) // belgilangan: hamma ish kuni kelsa
+      // belgilangan: hamma ish kuni (smena) kelsa; sutkalikda kutilgan birlik — sutka
+      baseSalary = round((duty ? shiftRatesOf(employee).sutka : dailyRate) * expected)
     } else {
       // Fix: oylik ish kunlariga bo'linadi
       baseSalary = Number(employee.monthly_salary) || 0
       dailyRate = expected > 0 ? baseSalary / expected : 0
     }
     const hourlyEquiv = scheduledHours > 0 ? dailyRate / scheduledHours : 0
-    if (shiftBased) {
-      // Smenalar xronologik: kutilgan (norma) ichidagilari oddiy narxda (kunbayda smena turi narxi bilan, agar
-      // kiritilgan bo'lsa), normadan oshgani — ortiqcha smena narxida (0 — to'lanmaydi). Sababli kunlar avval normaga.
+    if (isDaily) {
+      const rates = shiftRatesOf(employee)
+      shiftPay = round(Object.keys(SHIFT_VALUE).reduce((sum, t) => sum + shiftCounts[t] * rates[t], 0))
+      // pullik sababli va hali o'tmagan kunlar — kunduzgi stavkada
+      calculatedSalary = round(shiftPay + dailyRate * (paidExcused + pendingDates.length))
+    } else if (shiftBased) {
+      // Norma ichidagi smenalar oddiy narxda, normadan oshgani — ortiqcha smena narxida. Sababli kunlar avval normaga.
       const u = duty ? 0.5 : 1 // smenaning xodim birligidagi qiymati (sutkalikda birlik — sutka)
-      const typeRates = employee.calc_type === 'daily' && hasShiftRates(employee) ? shiftRatesOf(employee, dailyRate, duty) : null
-      const rateFor = (type) => (typeRates ? typeRates[type] : dailyRate * SHIFT_VALUE[type] * u)
-      let remaining = Math.max(0, expected - paidExcused)
-      let normalPay = Math.min(paidExcused, expected) * dailyRate
-      for (const s of shifts) {
-        const type = shiftTypes.get(s.date)
-        if (!type) continue
-        const v = SHIFT_VALUE[type] * u
-        const inNorm = Math.min(v, remaining)
-        remaining -= inNorm
-        normalPay += rateFor(type) * (inNorm / v)
-        extraPay += (v - inNorm) / u * extraRate // ortiqcha qism smenalarda × narx
-      }
-      if (typeRates) shiftRatePay = round(normalPay)
-      extraPay = round(extraPay)
-      calculatedSalary = round(normalPay + extraPay)
+      if (!extraRate) extraRate = dailyRate * u
+      extraPay = round((extraShifts / u) * extraRate)
+      calculatedSalary = round((workingDaysPresent - extraShifts + Math.min(paidExcused, expected)) * dailyRate + extraPay)
     } else {
       // hali o'tmagan kunlar ushlanmaydi: joriy oyda oylik «bugungacha kelmaganlar ayirilgan» holda ko'rsatiladi
       calculatedSalary = round(dailyRate * (paidShifts + pendingDates.length))
     }
     absenceDeduction = round(dailyRate * absentDates.length)
-    overtimePay = round((overtimeMinutes / 60) * hourlyEquiv * otMult)
-    weekendPay = round((weekendMinutes / 60) * hourlyEquiv * weMult)
+    if (!isDaily) {
+      overtimePay = round((overtimeMinutes / 60) * hourlyEquiv * otMult)
+      weekendPay = round((weekendMinutes / 60) * hourlyEquiv * weMult)
+    }
   }
 
   const netSalary = round(calculatedSalary + overtimePay + weekendPay + bonusTotal - penalties - advanceTotal - deductionTotal)
@@ -647,10 +656,10 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
     const list = absentDates.map(formatDateShort).join(', ')
     notes.push(`${absentDates.length} kun kelmagan (${list}) — ${formatSom(-absenceDeduction)} so'm`)
   }
-  if (overtimeMinutes > 0) {
+  if (overtimeMinutes > 0 && !isDaily) {
     notes.push(`${minutesToHours(overtimeMinutes)} soat overtime — +${formatSom(overtimePay)} so'm`)
   }
-  if (weekendMinutes > 0) {
+  if (weekendMinutes > 0 && !isDaily) {
     const list = weekendWorkedDates.map(formatDateShort).join(', ')
     notes.push(`Dam olish kuni ishlagan (${list}): ${minutesToHours(weekendMinutes)} soat — +${formatSom(weekendPay)} so'm`)
   }
@@ -696,17 +705,15 @@ export function calcEmployeeSalary({ employee, records = [], settings, advances 
     : ''
   if (duty) notes.unshift(`Sutkalik smena: ${fmtUnits(workingDaysPresent)} sutka ishladi (kutilgan ${expected}${fromSchedule})${breakdown}`)
   if (free) notes.unshift(`Ikki xil smena: ${fmtUnits(workingDaysPresent)} smena ishladi (kutilgan ${expected}${fromSchedule})${breakdown}`)
-  if (shiftRatePay != null) {
-    const r = shiftRatesOf(employee, Number(employee.daily_rate) || 0, duty)
-    const parts = Object.keys(SHIFT_VALUE).filter((t) => shiftCounts[t]).map((t) => `${SHIFT_TYPE_LABEL[t]} ${formatSom(r[t])}`)
-    notes.push(`Smena narxlari: ${parts.join(', ')} — norma ichidagi smenalar ${formatSom(shiftRatePay)} so'm`)
+  if (isDaily && shiftValue > 0) {
+    const r = shiftRatesOf(employee)
+    const parts = Object.keys(SHIFT_VALUE).filter((t) => shiftCounts[t]).map((t) => `${SHIFT_TYPE_LABEL[t]} ${shiftCounts[t]} × ${formatSom(r[t])}`)
+    notes.push(`Smenalar: ${parts.join(', ')} = ${formatSom(shiftPay)} so'm`)
   }
-  if (extraShifts > 0 && employee.calc_type !== 'hourly') {
+  if (extraPay > 0) {
     const unit = duty ? 'sutka' : 'smena'
     const smenas = duty ? extraShifts * 2 : extraShifts
-    notes.push(extraPay > 0
-      ? `${fmtUnits(extraShifts)} ta ortiqcha ${unit} to'landi (kutilgan ${expected}): ${fmtUnits(smenas)} smena × ${formatSom(extraRate)} = +${formatSom(extraPay)} so'm`
-      : `${fmtUnits(extraShifts)} ta ortiqcha ${unit} to'lanmadi (kutilgan ${expected}, ortiqcha smena narxi 0)`)
+    notes.push(`${fmtUnits(extraShifts)} ta ortiqcha ${unit} to'landi (kutilgan ${expected}): ${fmtUnits(smenas)} smena × ${formatSom(extraRate)} = +${formatSom(extraPay)} so'm`)
   }
   if (kind !== 'legacy') {
     const by = (type) => days.flatMap((d) => (d.issues || []).filter((i) => i.type === type).map((i) => ({ d, i })))

@@ -127,22 +127,25 @@ describe("7-band: overtime stavkasi — jadvaldan tushlik ayriladi, ishlangan va
   })
 })
 
-describe('14-band: smenalar duty_days dan oshsa — belgilangan oylikdan oshmaydi', () => {
+describe("14-band (1.3.0 da o'zgargan): smenalar duty_days dan oshsa — ortiqchasi ham to'lanadi", () => {
   const shifts13 = Array.from({ length: 13 }, (_, i) => {
     const d = `2026-11-${String(1 + i * 2).padStart(2, '0')}`
     return [p(d, '08:00:00', 'in'), p(d, '20:00:00', 'out')]
   }).flat()
-  it('fix: 13 smena / 10 — 3 000 000 (3 900 000 emas), izohda ortiqcha smena', () => {
+  it('fix: 13 smena / 10 — ortiqcha smena narxi kiritilmagan bo\'lsa oylik / kutilgan narxida: 3 900 000', () => {
     const res = calc(two, shifts13)
     expect(res.summary.work_days).toBe(13)
-    expect(res.summary.calculated_salary).toBe(3000000)
-    expect(res.summary.difference).toBe(0)
-    expect(res.summary.notes).toContain("3 ta ortiqcha smena to'lanmadi")
+    expect(res.summary.calculated_salary).toBe(3900000)
+    expect(res.summary.difference).toBe(900000)
+    expect(res.summary.notes).toContain("3 ta ortiqcha smena to'landi (kutilgan 10): 3 smena × 300,000 = +900,000 so'm")
+    expect(res.summary.notes).not.toContain("to'lanmadi")
   })
-  it('kunbay: 13 smena × 250 000 emas, 10 × 250 000', () => {
+  it("kunbay: normadan qat'i nazar har smena o'z stavkasida — 13 × 250 000", () => {
     const res = calc({ ...two, calc_type: 'daily', daily_rate: 250000 }, shifts13)
-    expect(res.summary.calculated_salary).toBe(2500000)
+    expect(res.summary.calculated_salary).toBe(3250000)
     expect(res.summary.base_salary).toBe(2500000)
+    expect(res.summary.extra_shift_pay).toBe(0)
+    expect(res.summary.notes).not.toContain('ortiqcha')
   })
   it("kamroq smenada cheklov yo'q", () => {
     const res = calc(two, shifts13.slice(0, 10))

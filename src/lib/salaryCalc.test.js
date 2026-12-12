@@ -157,12 +157,13 @@ describe('calcEmployeeSalary — kunbay (daily)', () => {
     expect(summary.notes).toContain('3 kun kelmagan')
   })
 
-  it('avans va overtime hisobga olinadi', () => {
+  it("avans hisobga olinadi; kech ketgan kun ham bitta stavkada (overtime to'lanmaydi)", () => {
     const advances = [{ amount: 500000, date: '2026-08-10' }]
     const withOt = [...present, rec('2026-08-28', '08:00:00', '19:00:00')] // 28-kun overtime
     const { summary } = calcEmployeeSalary({ employee, settings, month: '2026-08', records: withOt, advances })
     expect(summary.advance_deduction).toBe(500000)
-    expect(summary.overtime_pay).toBeGreaterThan(0)
+    expect(summary.overtime_pay).toBe(0)
+    expect(summary.net_salary).toBe(150000 * 28 - 500000)
     expect(summary.net_salary).toBe(summary.base_salary + summary.difference)
   })
 })
