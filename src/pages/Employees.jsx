@@ -9,6 +9,7 @@ import { parseBulkSalary, matchBulkSalary } from '../lib/bulkImport'
 import * as db from '../lib/db'
 import { withTermsHistory, termsChanged, currentMonth } from '../lib/termsHistory'
 import { employeeWarnings } from '../lib/employeeChecks'
+import { shiftRateOf, shiftRatesOf, clearedShiftRate } from '../lib/salaryCalc'
 import { IS_DESKTOP } from '../lib/config'
 
 // Dushanbadan boshlab tartib (0=Yakshanba oxirida)
@@ -19,7 +20,7 @@ const emptyForm = {
   work_start: '08:00', work_end: '17:00', lunch_minutes: 60,
   department: 'Dimed', position: '', is_active: true,
   duty_24h: false, two_shifts: false, duty_days: 10, // sutkalik smena (24 soat) va oyiga kutilgan sutkalar soni
-  shift_rate_day: '', shift_rate_night: '', shift_rate_sutka: '', extra_shift_rate: '', // smena turi narxlari, ortiqcha smena narxi
+  shift_rate_night: '', shift_rate_sutka: '', extra_shift_rate: '', // kunbay tungi/sutka stavkasi (kunduzgi — daily_rate), ortiqcha smena narxi
   work_days: null, // null = umumiy sozlama; array = individual ish kunlari
   grace_period_min: '', late_penalty_per_min: '',
   overtime_multiplier: '', weekend_multiplier: '',
@@ -292,14 +293,13 @@ function EmployeeForm({ employee, onClose, onSaved }) {
           telegram_chat_id: employee.telegram_chat_id ?? '',
           monthly_salary: employee.monthly_salary ?? '',
           hourly_rate: employee.hourly_rate ?? '',
-          daily_rate: employee.daily_rate ?? '',
+          daily_rate: shiftRateOf(employee, 'shift_rate_day') || (employee.daily_rate ?? ''), // «Kunduzgi smena»
           work_days: Array.isArray(employee.work_days) ? employee.work_days : null,
           duty_24h: !!employee.duty_24h,
           two_shifts: !!employee.two_shifts,
           duty_days: employee.duty_days ?? 10,
-          shift_rate_day: employee.shift_rate_day ?? '',
-          shift_rate_night: employee.shift_rate_night ?? '',
-          shift_rate_sutka: employee.shift_rate_sutka ?? '',
+          shift_rate_night: shiftRateOf(employee, 'shift_rate_night') || '',
+          shift_rate_sutka: shiftRateOf(employee, 'shift_rate_sutka') || '',
           extra_shift_rate: employee.extra_shift_rate ?? '',
           grace_period_min: employee.grace_period_min ?? '',
           late_penalty_per_min: employee.late_penalty_per_min ?? '',
@@ -314,6 +314,7 @@ function EmployeeForm({ employee, onClose, onSaved }) {
   const [effectiveMonth, setEffectiveMonth] = useState(currentMonth()) // oylik/jadval o'zgarishi qaysi oydan amal qiladi
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
   const numOrNull = (v) => (v === '' || v === null || v === undefined ? null : Number(v))
+  const sutkaDefault = shiftRatesOf({ daily_rate: form.daily_rate, shift_rate_night: form.shift_rate_night }).sutka // sutka bo'sh bo'lsa
 
   function toggleWorkDay(day) {
     setForm((f) => {
@@ -333,7 +334,7 @@ function EmployeeForm({ employee, onClose, onSaved }) {
     if (!form.name.trim()) return setError('Ism kiritilishi shart (IVMS dagi ism bilan bir xil)')
     if (form.calc_type === 'fix' && !form.monthly_salary) return setError('Fix oylik uchun oylik summa kiriting')
     if (form.calc_type === 'hourly') return setError('Soatbay hisoblash ishlatilmaydi — Fix oylik yoki Kunbay tanlang')
-    if (form.calc_type === 'daily' && !form.daily_rate) return setError('Kunbay uchun kunlik summani kiriting')
+    if (form.calc_type === 'daily' && !form.daily_rate) return setError('Kunbay uchun kunduzgi smena summasini kiriting')
     const shiftBased = form.duty_24h || form.two_shifts
     if (shiftBased && !(Number(form.duty_days) > 0)) return setError('Smenalar bo\'yicha hisoblash uchun oyiga kutilgan smenalar sonini kiriting')
     if (!shiftBased && form.work_end === form.work_start) return setError("Ish boshlanishi va tugashi bir xil bo'lmasin")
@@ -368,7 +369,7 @@ function EmployeeForm({ employee, onClose, onSaved }) {
     }
     // Smena narxlari — faqat kerak bo'lganda (sxema yangilanmagan bazada ham saqlash ishlashi uchun)
     // Faqat qiymati bor (yoki oldin bo'lgan) narxlar yuboriladi — schema.sql yangilanmagan Supabase'da xodimni saqlash buzilmasin
-    for (const [k, v] of Object.entries(shiftPrices(form, shiftBased))) {
+    for (const [k, v] of Object.entries(shiftPrices(form, shiftBased, employee))) {
       if (v != null || employee?.[k] != null) payload[k] = v
     }
     const pid = String(form.ivms_person_id ?? '').trim()
@@ -409,7 +410,7 @@ function EmployeeForm({ employee, onClose, onSaved }) {
         <Field label="Hisoblash turi" required>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {[['fix', 'Fix oylik', 'Belgilangan oylik, kunlarga bo\'linadi'],
-              ['daily', 'Kunbay', 'Kunlik summa × kelgan kunlar']].map(([val, title, desc]) => (
+              ['daily', 'Kunbay', 'Har smena o\'z stavkasida: kunduzgi, tungi, sutka']].map(([val, title, desc]) => (
               <button
                 type="button"
                 key={val}
@@ -433,9 +434,17 @@ function EmployeeForm({ employee, onClose, onSaved }) {
           </Field>
         )}
         {form.calc_type === 'daily' && (
-          <Field label="Kunlik summa (so'm/kun)" hint="Kelgan kunlarga ko'paytiriladi" required>
-            <MoneyInput value={form.daily_rate} onChange={(v) => set('daily_rate', v)} placeholder="150,000" />
-          </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Field label="Kunduzgi smena (so'm)" hint="Har ishlangan kunduzgi smena uchun" required>
+              <MoneyInput value={form.daily_rate} onChange={(v) => set('daily_rate', v)} placeholder="150,000" />
+            </Field>
+            <Field label="Tungi smena (so'm)" hint="Bo'sh bo'lsa kunduzgi summa olinadi">
+              <MoneyInput value={form.shift_rate_night} onChange={(v) => set('shift_rate_night', v)} placeholder="ixtiyoriy" />
+            </Field>
+            <Field label="Sutka (so'm)" hint={`Bo'sh bo'lsa kunduzgi + tungi summa olinadi${sutkaDefault ? ` (${formatSom(sutkaDefault)})` : ''}`}>
+              <MoneyInput value={form.shift_rate_sutka} onChange={(v) => set('shift_rate_sutka', v)} placeholder="ixtiyoriy" />
+            </Field>
+          </div>
         )}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <Field label="Ish boshlanishi">
@@ -479,25 +488,10 @@ function EmployeeForm({ employee, onClose, onSaved }) {
             <Toggle checked={!!form.two_shifts} onChange={(v) => setForm((f) => ({ ...f, two_shifts: v, duty_24h: v ? false : f.duty_24h }))} />
           </div>
         </div>
-        {(form.duty_24h || form.two_shifts) && (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {form.calc_type === 'daily' && (
-              <>
-                <Field label="Kunduzgi smena narxi" hint="bo'sh — kunlik summa">
-                  <MoneyInput value={form.shift_rate_day} onChange={(v) => set('shift_rate_day', v)} placeholder="ixtiyoriy" />
-                </Field>
-                <Field label="Tungi smena narxi" hint="bo'sh — kunlik summa">
-                  <MoneyInput value={form.shift_rate_night} onChange={(v) => set('shift_rate_night', v)} placeholder="ixtiyoriy" />
-                </Field>
-                <Field label="Sutka narxi" hint="bo'sh — kunduzgi + tungi">
-                  <MoneyInput value={form.shift_rate_sutka} onChange={(v) => set('shift_rate_sutka', v)} placeholder="ixtiyoriy" />
-                </Field>
-              </>
-            )}
-            <Field label="Ortiqcha smena narxi" hint="normadan oshgan 1 smena; 0 — to'lanmaydi, bo'sh — Sozlamalardagi">
-              <MoneyInput value={form.extra_shift_rate} onChange={(v) => set('extra_shift_rate', v)} placeholder="Sozlamalardagi" />
-            </Field>
-          </div>
+        {(form.duty_24h || form.two_shifts) && form.calc_type === 'fix' && (
+          <Field label="Ortiqcha smena narxi (so'm)" hint="Normadan oshgan 1 smena uchun. Bo'sh — Sozlamalardagi narx, u ham bo'lmasa oylik / kutilgan smenalar soni">
+            <MoneyInput value={form.extra_shift_rate} onChange={(v) => set('extra_shift_rate', v)} placeholder="ixtiyoriy" />
+          </Field>
         )}
         {form.work_end < form.work_start && (
           <p className="-mt-2 flex items-center gap-1.5 text-xs text-brand-600 dark:text-brand-400">
@@ -631,18 +625,18 @@ function termsPreview(form) {
     duty_24h: !!form.duty_24h,
     two_shifts: !!form.two_shifts,
     duty_days: shiftBased ? Number(form.duty_days) : null,
-    ...(shiftBased ? shiftPrices(form, shiftBased) : {}),
+    ...(shiftBased ? { extra_shift_rate: shiftPrices(form, shiftBased).extra_shift_rate } : {}),
   }
 }
 
-/** Smena narxlari: turi bo'yicha narx faqat kunbay smenalida; ortiqcha smena narxi — har smenali (bo'sh — umumiy sozlama) */
-function shiftPrices(form, shiftBased) {
+/** Smena narxlari: tungi/sutka — faqat kunbayda (kunduzgi stavka — daily_rate da); ortiqcha smena narxi — smenalida */
+function shiftPrices(form, shiftBased, employee = null) {
   const num = (v) => (v === '' || v == null ? null : Math.max(0, Number(v) || 0))
-  const rates = shiftBased && form.calc_type === 'daily'
+  const rate = (k) => (form.calc_type === 'daily' && num(form[k]) ? num(form[k]) : clearedShiftRate(employee, k))
   return {
-    shift_rate_day: rates ? num(form.shift_rate_day) : null,
-    shift_rate_night: rates ? num(form.shift_rate_night) : null,
-    shift_rate_sutka: rates ? num(form.shift_rate_sutka) : null,
+    shift_rate_day: null,
+    shift_rate_night: rate('shift_rate_night'),
+    shift_rate_sutka: rate('shift_rate_sutka'),
     extra_shift_rate: shiftBased ? num(form.extra_shift_rate) : null,
   }
 }

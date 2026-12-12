@@ -444,3 +444,14 @@ Keyingi PR (`feat/keldi-ketti`): yangi xom format va Приход/Уход juftl
 - 9: Terminal/agent: faqat «Нет» bo'lsa, yoki avval saqlangan Приход/Уход kunlari yangi ma'lumotda yo'q bo'lsa — oy ustidan yozilmaydi.
 - 10: Punch Report yuklansa oyning eski xom punchlari tozalanadi.
 - 11: Payslip: bonus, ushlanma, ortiqcha smena satrlari; erta ketish jarimasi nomda ko'rsatiladi.
+
+## Kunbay smena stavkalari va MCP update_employee — 12.12.2026 (v1.3.0, branch `feat/daily-shift-rates-mcp-employee`)
+Klinikadagi 1.1.2 ustiga qo'lda qo'yilgan 11.12.2026 patchi repo tuzilmasiga ko'chirildi.
+- Kunbay (smenali bo'lsin-bo'lmasin): har ishlangan kun, dam olish kuni ham, smena turi stavkasida (`shiftRatesOf`); overtime va dam olish kuni puli 0. Norma/ortiqcha smena qoidasi kunbayga qo'llanmaydi. Izoh: «Smenalar: kunduzgi 8 × 120,000 … = …».
+- Stavkalar: kunduzgi — `daily_rate` (`shift_rate_day` bo'lsa — o'sha), tungi — `shift_rate_night` (bo'sh — kunduzgi), sutka — `shift_rate_sutka` (bo'sh — kunduzgi + tungi). `duty_24h` kunbayda ham `daily_rate` endi sutka emas, kunduzgi smena narxi.
+- Eski patch maydonlari `night_rate` / `duty_rate` — faqat o'qiladi (`shiftRateOf`: yangi maydon bo'sh bo'lsa), migratsiya yo'q, o'chirilmaydi. Yangi maydonda aniq `0` — «tozalangan» (`clearedShiftRate`), eski qiymat qaytib chiqmaydi.
+- Fix smenali: ortiqcha smena narxi (xodimda va Sozlamalarda) 0/bo'sh bo'lsa — oylik / kutilgan smenalar narxida to'lanadi.
+- Oylik tarixi: smena stavkalari o'zgarishi tarix yaratmaydi — o'tgan oylar «Qayta hisoblash»ida ham yangi stavka. Xodim kunbaydan fixga o'tsa, o'tgan kunbay oylar oxirgi stavkalar bilan qoladi.
+- MCP: `update_employee` (`mcp.updateEmployee`), `list_employees` da kunduzgi/tungi/sutka/kutilgan_smena. `recalculate_month` endi «Qayta hisoblash» tugmasi kabi hozirgi shartlar bilan (oldin hisob paytidagi nusxa bilan edi — o'zgarish ko'rinmasdi).
+- Tuzatildi (1.2.0 dagi xato): ketishda adashib Приход, 1 soat ichida Уход bosilsa kun yo'qolardi (yangi smena deb olinardi).
+- Testlar lokal Node 25+ da yiqilsa — Node'ning o'z localStorage'i sabab: `NODE_OPTIONS=--no-experimental-webstorage` (CI Node 20 da kerak emas).

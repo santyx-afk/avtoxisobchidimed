@@ -256,9 +256,10 @@ describe('sutkalik smena (24 soat)', () => {
     expect(res.summary.notes).not.toContain('kelmagan')
   })
 
-  it('kunbay sutkalik: sutka × kunlik summa', () => {
-    const res = calc(punches, { ...duty, calc_type: 'daily', daily_rate: 400000 }, s0)
-    expect(res.summary.calculated_salary).toBe(800000)
+  it('kunbay sutkalik: daily_rate — kunduzgi smena; sutka narxi bo\'sh bo\'lsa kunduzgi + tungi', () => {
+    const daily = { ...duty, calc_type: 'daily', daily_rate: 200000 }
+    expect(calc(punches, daily, s0).summary.calculated_salary).toBe(800000) // 2 × (200 000 + 200 000)
+    expect(calc(punches, { ...daily, shift_rate_sutka: 300000 }, s0).summary.calculated_salary).toBe(600000)
   })
 
   it("Уход 30 soatdan keyin bo'lsa juftlik yopilmagan", () => {

@@ -127,7 +127,7 @@ export default function Settings() {
             <Field label="Erta ketish jarimasi (so'm / daqiqa)" hint="jadvaldan oldin ketgan har daqiqa (0 — faqat ko'rsatiladi)">
               <input type="number" min="0" className="input tabular" value={form.early_leave_penalty_per_min ?? 0} onChange={(e) => set('early_leave_penalty_per_min', e.target.value)} />
             </Field>
-            <Field label="Ortiqcha smena narxi (so'm / smena)" hint="smenalilar: normadan oshgan har smena (sutka = 2 smena). 0 — to'lanmaydi. Xodim kartochkasidagi narx ustun">
+            <Field label="Ortiqcha smena narxi (so'm / smena)" hint="fix smenalilar: normadan oshgan har smena (sutka = 2 smena). 0 — oylik / kutilgan smenalar soni narxida. Xodim kartochkasidagi narx ustun">
               <input type="number" min="0" className="input tabular" value={form.extra_shift_rate ?? 0} onChange={(e) => set('extra_shift_rate', e.target.value)} />
             </Field>
             <Field label="Sutka chegarasi (soat)" hint="smenalilar: kunda shundan kam bo'lmagan ish — sutka (2 smena)">

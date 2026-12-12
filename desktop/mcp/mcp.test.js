@@ -46,14 +46,16 @@ describe('MCP protokol (stdio JSON-RPC)', () => {
   const srv = createServer({ dataDir: dataDir(), write: (m) => out.push(m) })
   it('initialize: versiya kelishuvi, tools capability, ko\'rsatma', async () => {
     await srv.onLine(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't' } } }))
-    expect(out.pop().result).toMatchObject({ protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'dimed-salary' } })
+    const init = out.pop().result
+    expect(init).toMatchObject({ protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'dimed-salary' } })
+    expect(init.instructions).toContain('(fix_day, add_advance, update_employee, recalculate_month)')
     await srv.onLine(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '1999-01-01' } }))
     expect(out.pop().result.protocolVersion).toBe('2025-06-18')
   })
-  it('tools/list — 5 o\'qish va 3 yozish tool\'i; xabarnomaga javob yo\'q; noma\'lum metod/JSON', async () => {
+  it('tools/list — 5 o\'qish va 4 yozish tool\'i; xabarnomaga javob yo\'q; noma\'lum metod/JSON', async () => {
     await srv.onLine(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list' }))
     const tools = out.pop().result.tools
-    expect(tools.map((t) => t.name)).toEqual(['list_employees', 'get_month_report', 'get_employee_salary', 'list_day_issues', 'list_advances', 'fix_day', 'add_advance', 'recalculate_month'])
+    expect(tools.map((t) => t.name)).toEqual(['list_employees', 'get_month_report', 'get_employee_salary', 'list_day_issues', 'list_advances', 'fix_day', 'add_advance', 'update_employee', 'recalculate_month'])
     expect(tools.filter((t) => t.annotations.readOnlyHint).length).toBe(5)
     const n = out.length
     await srv.onLine(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }))
@@ -160,6 +162,71 @@ describe('Dastur ochiq — localhost endpoint orqali (token bilan)', () => {
     expect(r.content[0].text).toMatch(/token mos emas/)
     fs.writeFileSync(path.join(appDir, 'mcp.json'), JSON.stringify({ enabled: true, port: 1, token: 'tok-123' }))
     expect((await pickSource(appDir)).mode).toBe('file')
+  })
+})
+
+describe('update_employee va smena stavkalari', () => {
+  const EMPS = [
+    { id: 'k1', name: 'Yangi Kunbay', calc_type: 'daily', daily_rate: 160000, shift_rate_night: 170000, two_shifts: true, duty_days: 12, work_start: '08:00', work_end: '08:00' },
+    { id: 'k2', name: 'Eski Kunbay', calc_type: 'daily', daily_rate: 120000, night_rate: 130000, duty_rate: 240000, two_shifts: true, duty_days: 26 },
+    { id: 'k3', name: 'Oddiy Kunbay', calc_type: 'daily', daily_rate: 100000, duty_days: 10, night_rate: 110000, shift_rate_night: 0 },
+    { id: 'f1', name: 'Fix Xodim', calc_type: 'fix', monthly_salary: 3000000, duty_24h: true, duty_days: 10 },
+  ]
+  const writes = []
+  let reply = { ok: true, before: { x: 1 }, after: { x: 2 } }
+  const src = { read: async (fn) => ({ listEmployees: EMPS })[fn], write: async (kind, payload) => { writes.push({ kind, payload }); return reply } }
+  const srv = createServer({ getSource: async () => src, write: () => {} })
+  const call = async (args) => { const r = await srv.callTool('update_employee', args); return r.isError ? r.content[0].text : parse(r) }
+
+  it('list_employees: kunduzgi / tungi / sutka (eski maydonlardan ham), kutilgan_smena faqat smenalida', async () => {
+    const { employees } = parse(await srv.callTool('list_employees', {}))
+    const of = (id) => { const { kunduzgi, tungi, sutka, kutilgan_smena } = employees.find((e) => e.id === id); return [kunduzgi, tungi, sutka, kutilgan_smena] }
+    expect(of('k1')).toEqual([160000, 170000, null, 12])
+    expect(of('k2')).toEqual([120000, 130000, 240000, 26])
+    expect(of('k3')).toEqual([100000, null, null, null]) // 0 — tozalangan; smenasiz
+    expect(of('f1')).toEqual([null, null, null, 10])
+  })
+  it('tasdiqsiz — { hozir, keyin }, hech narsa yozilmaydi', async () => {
+    const pre = await call({ employee: 'eski kunbay', daily_rate: 125000, shift_rate_night: 140000 })
+    expect(pre).toMatchObject({ tasdiq_kerak: true, ozgarish: { xodim: 'Eski Kunbay', hozir: { daily_rate: 120000, shift_rate_night: 130000 }, keyin: { daily_rate: 125000, shift_rate_night: 140000 } } })
+    expect(writes).toHaveLength(0)
+  })
+  it('hisob turi almashsa yoki smena turi o\'zgarsa — nima tozalanishi oldindan ko\'rinadi', async () => {
+    const toFix = await call({ employee: 'k2', calc_type: 'fix', monthly_salary: 3000000 })
+    expect(toFix.ozgarish.hozir).toEqual({ calc_type: 'daily', monthly_salary: null, daily_rate: 120000, shift_rate_night: 130000, shift_rate_sutka: 240000 })
+    expect(toFix.ozgarish.keyin).toEqual({ calc_type: 'fix', monthly_salary: 3000000, daily_rate: null, shift_rate_night: null, shift_rate_sutka: null })
+    const toDaily = await call({ employee: 'f1', calc_type: 'daily', daily_rate: 150000, two_shifts: true })
+    expect(toDaily.ozgarish.keyin).toEqual({ calc_type: 'daily', daily_rate: 150000, two_shifts: true, monthly_salary: null, duty_24h: false })
+  })
+  it('tasdiq bilan — dasturga faqat berilgan maydonlar boradi, eski nomlar yangisiga aylanadi', async () => {
+    reply = { ok: true, before: { shift_rate_night: 130000 }, after: { shift_rate_night: 135000 } }
+    const done = await call({ employee: 'k2', night_rate: 135000, duty_rate: '', two_shifts: false, confirm: true })
+    expect(writes).toEqual([{ kind: 'updateEmployee', payload: { employee_id: 'k2', patch: { shift_rate_night: 135000, shift_rate_sutka: '', two_shifts: false } } }])
+    expect(done).toMatchObject({ bajarildi: true, xodim: 'Eski Kunbay', oldin: { shift_rate_night: 130000 }, keyin: { shift_rate_night: 135000 } })
+    expect(done.eslatma).toContain('recalculate_month')
+  })
+  it('xatolar: maydon berilmagan, xodim topilmagan, dastur yopiq', async () => {
+    expect(await call({ employee: 'k1' })).toMatch(/Hech bo'lmasa bitta maydon/)
+    expect(await call({ employee: 'Yo\'qov', daily_rate: 1 })).toMatch(/topilmadi/)
+    const closed = createServer({ dataDir: dataDir(), write: () => {} })
+    const r = await closed.callTool('update_employee', { employee: '1001', monthly_salary: 1, confirm: true })
+    expect(r.isError).toBe(true)
+    expect(r.content[0].text).toMatch(/dasturi yopiq/)
+  })
+  it('endpoint orqali: mcp.updateEmployee ko\'prikka boradi, dasturdagi validatsiya xatosi qaytadi', async () => {
+    const seen = []
+    const dir = dataDir()
+    const ep = createMcpEndpoint({ token: 't', bridge: async (kind, payload) => {
+      if (kind === 'mcp.db') return createFileSource(dir).read(payload.fn, ...payload.args)
+      seen.push({ kind, payload })
+      throw new Error('Fix oylik uchun monthly_salary kerak')
+    } })
+    fs.writeFileSync(path.join(dir, 'mcp.json'), JSON.stringify({ enabled: true, port: (await ep.listen(0)).port, token: 't' }))
+    const r = await createServer({ dataDir: dir, write: () => {} }).callTool('update_employee', { employee: '1001', monthly_salary: 0, confirm: true })
+    await ep.close()
+    expect(seen).toEqual([{ kind: 'mcp.updateEmployee', payload: { employee_id: 'e1', patch: { monthly_salary: 0 } } }])
+    expect(r.isError).toBe(true)
+    expect(r.content[0].text).toContain('monthly_salary kerak')
   })
 })
 

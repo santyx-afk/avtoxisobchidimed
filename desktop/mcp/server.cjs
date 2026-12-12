@@ -14,7 +14,7 @@ const DATA_DIR = process.env.DIMED_DATA_DIR
   || path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'dimed-salary', 'data')
 
 const INSTRUCTIONS = 'Dimed klinikasi oylik hisobi (Dimed Salary). Oylar YYYY-MM. Xodimni ism (qismi) yoki IVMS ID bilan ko\'rsating. '
-  + 'Yozuvchi tool\'lar (fix_day, add_advance, recalculate_month) avval confirm\'siz chaqiriladi — natijada nima o\'zgarishi ko\'rsatiladi; '
+  + 'Yozuvchi tool\'lar (fix_day, add_advance, update_employee, recalculate_month) avval confirm\'siz chaqiriladi — natijada nima o\'zgarishi ko\'rsatiladi; '
   + 'foydalanuvchi aniq rozi bo\'lgandan keyingina confirm: true bilan qayta chaqiring. Yozish faqat Dimed Salary dasturi ochiq bo\'lsa ishlaydi.'
 
 function createServer({ dataDir = DATA_DIR, getSource = () => pickSource(dataDir), write = (msg) => process.stdout.write(`${JSON.stringify(msg)}\n`) } = {}) {
